@@ -17,6 +17,8 @@ import { LOP5, toQuestionRow, type GenQuestionRow } from "../mathGen";
 import { NAMES } from "../mathGen/shared";
 import type { ExamKind } from "../quickExam";
 import type { ExamPaper, PaperGroup, PaperItem, PaperQuestion } from "./paper";
+import { harder, levelSeedPart, type ExamLevel } from "./level";
+import { quyLuatDay, soLienTiep } from "./nangCao";
 import {
   boxSvg, circleSvg, fanTriangleCount, fanTrianglesSvg, pieSvg, rectSemicircleSvg, rightTriangleSvg,
   trapezoidSvg, triangleSvg,
@@ -559,6 +561,24 @@ const BLUEPRINTS: Record<ExamKind, Blueprint> = {
   },
 };
 
+
+/**
+ * Mức Nâng cao (lib/exam5/level.ts): cùng cấu trúc và điểm với đề Cơ bản; câu trắc nghiệm, bài tính
+ * lấy câu khó của bộ sinh cũ (`harder`), hai câu trắc nghiệm cuối là quy luật / số liên tiếp, bài 3
+ * chọn trong mọi dạng bài toán của kì (cả loại nhiều bước), bài 4 giữ dạng tính thuận tiện / hình ghép.
+ */
+function advanced(kind: ExamKind, bp: Blueprint): Blueprint {
+  const hk1 = kind === "giua-hk1" || kind === "cuoi-hk1";
+  return {
+    mcq: [...bp.mcq.slice(0, bp.mcq.length - 3).map((g) => harder(g)), quyLuatDay(100, 20), soLienTiep(500, 5000),
+      harder(hk1 ? either(choice(LOP5.nhanSTP), choice(LOP5.chiaSTP), choice(doiDonViHK1)) : either(choice(LOP5.chuyenDong), choice(LOP5.tiSoPhanTram), choice(LOP5.thoiGian)))],
+    bai1: { ...bp.bai1, parts: bp.bai1.parts.map((g) => harder(g)) },
+    bai2: bp.bai2.map((g) => harder(g)),
+    bai3: harder(hk1 ? either(thuaRuong, muaHang, tongTi, hieuTi) : either(gapNhau, quangDuongGio, beNuoc, phanTramBai)),
+    bai4: harder(bp.bai4),
+  };
+}
+
 /** "3/4" → "$\frac{3}{4}$", "2 3/5" → "$2\frac{3}{5}$" để quiz hiện phân số dạng đứng như đề in. */
 export function texFrac(s: string): string {
   return s
@@ -576,9 +596,9 @@ export function prettyRow(row: GenQuestionRow): GenQuestionRow {
   return { ...row, content: texFrac(row.content) };
 }
 
-export function buildToan5(kind: ExamKind, kindLabel: string, seed: string): ExamPaper {
-  const r = mulberry32(seedFrom(`toan5|${kind}|${seed}`));
-  const bp = BLUEPRINTS[kind];
+export function buildToan5(kind: ExamKind, kindLabel: string, seed: string, level: ExamLevel = "co-ban"): ExamPaper {
+  const r = mulberry32(seedFrom(`toan5|${kind}|${levelSeedPart(level)}${seed}`));
+  const bp = level === "nang-cao" ? advanced(kind, BLUEPRINTS[kind]) : BLUEPRINTS[kind];
   const seen = new Set<string>();
   // Không có hai câu trùng nội dung trong một đề.
   const make = (g: Generator): GenQuestionRow => {

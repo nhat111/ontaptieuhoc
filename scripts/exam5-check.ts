@@ -141,9 +141,9 @@ function expected(q: PaperQuestion): number | null {
 
 let checked = 0;
 for (const k of EXAM_KINDS) {
-  for (let s = 0; s < 400; s++) {
-    const paper = buildToan5(k.key, k.label, `c${s}`);
-    if (sectionPoints(paper) !== 10) fail(`${k.key}/c${s}: tổng điểm ${sectionPoints(paper)}`);
+  for (const level of ["co-ban", "nang-cao"] as const) for (let s = 0; s < 400; s++) {
+    const paper = buildToan5(k.key, k.label, `c${s}`, level);
+    if (sectionPoints(paper) !== 10) fail(`${k.key}/c${s}/${level}: tổng điểm ${sectionPoints(paper)}`);
     const qs = paper.sections.flatMap((sec) => sec.items).flatMap((it) => (isGroup(it) ? it.parts : [it]));
     for (const q of qs) {
       if (/undefined|NaN|Infinity/.test(JSON.stringify(q.row))) fail(`${k.key}/c${s}: chuỗi lỗi — ${q.row.content}`);

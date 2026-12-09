@@ -39,3 +39,10 @@ Sinh đề ~1–2 ms/đề, chạy trên máy, không AI, không DB. Cùng `seed
 3. Thêm cặp (lớp, môn) vào `SUBJECTS` của `scripts/quick-exam-check.ts`; nội dung/generator mới có script `*-check.ts` riêng.
 4. Cập nhật chữ trên `QuickExamClient` ("Hiện máy tạo được…"), `/huong-dan`, `CLAUDE.md`, file này.
 5. `npm run check`, build, chụp thử bản in PDF.
+
+## Mức độ Cơ bản / Nâng cao (tiểu học)
+
+- Chọn ở bước "Chọn mức độ" trên `/tao-de`; Nâng cao = `&muc=nc`, seed tiền tố `nc|`, tên đề thêm " (nâng cao)".
+- Toán 1–5: thay 2–3 câu trắc nghiệm cuối + bài 3/4 bằng dạng khó hơn (`lib/exam5/nangCao.ts`, `harder()`); Tiếng Việt: đề viết khó hơn, ôn tích luỹ các kì trước; Tiếng Anh: dùng Unit của các kì trước, sắp xếp câu dài hơn.
+- Cơ bản giữ nguyên từng byte (kiểm bằng hash so với HEAD trước đó) để link đã chia sẻ không đổi.
+- Hạn chế: Tiếng Việt lớp 1 nâng cao chỉ ôn tích luỹ; vài generator cũ chưa có câu "hard".

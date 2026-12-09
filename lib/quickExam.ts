@@ -24,6 +24,7 @@ import { TV1_EXAM } from "./exam5/tvContent1";
 import { TV2_EXAM } from "./exam5/tvContent2";
 import { EN_UNITS, buildTiengAnh, enPassages, unitsFor, type EnContent } from "./exam5/tiengAnh";
 import { EN3 } from "./exam5/enContent3";
+import { LEVEL_PARAM, levelSuffix, type ExamLevel } from "./exam5/level";
 import { EN4 } from "./exam5/enContent4";
 import { EN5 } from "./exam5/enContent5";
 
@@ -89,6 +90,8 @@ export interface QuickExamSpec {
   grade: number;
   subject: string;
   kind: ExamKind;
+  /** Mức độ: Cơ bản (đề như trước nay) hoặc Nâng cao (lib/exam5/level.ts). */
+  level: ExamLevel;
   title: string;
   /** Nội dung kiểm tra, hiện cho phụ huynh xem trước khi tạo đề. */
   scope: string[];
@@ -111,22 +114,27 @@ const SUBJECT_SLUG: Record<string, string> = { "Toán": "toan", "Tiếng Việt"
 const lowerFirst = (s: string) => s.replace(/^./, (c) => c.toLowerCase());
 
 /** Đề tạo được cho (lớp, môn, kì); null khi môn đó chưa có bộ sinh câu hỏi. */
-export function getQuickExam(grade: number, subject: string, kind: ExamKind): QuickExamSpec | null {
+export function getQuickExam(grade: number, subject: string, kind: ExamKind, level: ExamLevel = "co-ban"): QuickExamSpec | null {
   const slug = SUBJECT_SLUG[subject];
   if (!slug) return null;
   const kindLabel = examKindLabel(kind);
   // Chỉ hạ chữ đầu: "Cuối học kì I" → "cuối học kì I" (toLowerCase sẽ biến "I" thành "i").
-  const title = `Đề kiểm tra ${lowerFirst(kindLabel)} – ${subject} lớp ${grade}`;
-  const base = { id: `${slug}-${grade}-${kind}`, grade, subject, kind, title };
+  const title = `Đề kiểm tra ${lowerFirst(kindLabel)} – ${subject} lớp ${grade}${levelSuffix(level)}`;
+  const base = { id: `${slug}-${grade}-${kind}`, grade, subject, kind, level, title };
+  const NC = level === "nang-cao";
+  const hardNote = "Mức nâng cao: ôn tổng hợp, câu vận dụng và nhiều bước hơn đề cơ bản";
+  const named = (p: ExamPaper): ExamPaper => ({ ...p, title: p.title + levelSuffix(level) });
 
   if (subject === "Tiếng Anh") {
     const en = EN[grade];
     if (!en) return null;
-    const [a, b] = EN_UNITS[kind];
+    const [a0, b] = EN_UNITS[kind];
+    const a = NC ? 1 : a0;
     return {
       ...base,
       scope: [
-        `${en.book}: Unit ${a}–${b} (${unitsFor(en, kind).map((u) => u.title).join(", ")})`,
+        `${en.book}: Unit ${a}–${b} (${unitsFor(en, kind, level).map((u) => u.title).join(", ")})`,
+        ...(NC ? [hardNote] : []),
         `Reading: chọn từ khác loại, đọc đoạn văn (${enPassages(en, kind).map((p) => p.title).join(" hoặc ")}) và chọn True / False`,
         "Writing: chọn đáp án đúng, chọn câu đúng thứ tự từ",
         "Listening: nghe hội thoại ngay trên máy (hoặc người lớn đọc lời in kèm khi làm trên giấy)",
@@ -134,7 +142,7 @@ export function getQuickExam(grade: number, subject: string, kind: ExamKind): Qu
       ],
       // 12 câu đọc – viết + 4 câu nghe (mọi hội thoại có file nghe, tieng-anh-check soát).
       count: 16, minutes: 35,
-      paper: (seed) => buildTiengAnh(en, kind, kindLabel, seed),
+      paper: (seed) => named(buildTiengAnh(en, kind, kindLabel, seed, level)),
     };
   }
 
@@ -143,7 +151,7 @@ export function getQuickExam(grade: number, subject: string, kind: ExamKind): Qu
     const passages = tv12Passages(tv, kind).map((p) => `“${p.title}”`).join(" hoặc ");
     return {
       ...base,
-      scope: grade === 1
+      scope: [...(NC ? [hardNote] : []), ...(grade === 1
         ? [
           `Đọc hiểu: một bài đọc ngắn (${passages}) và 3 câu hỏi`,
           `Bài tập chính tả: ${tv.spellingNames[kind]}`,
@@ -154,9 +162,9 @@ export function getQuickExam(grade: number, subject: string, kind: ExamKind): Qu
           `Luyện từ và câu: ${tv.ltvc![kind].names}`,
           `Bài tập chính tả: ${tv.spellingNames[kind]}`,
           "Chính tả nghe – viết và viết đoạn văn 4–5 câu (in kèm, chấm trên giấy)",
-        ],
+        ])],
       count: grade === 1 ? 6 : 9, minutes: TV12_MINUTES[grade as 1 | 2][0] + 10,
-      paper: (seed) => buildTv12(tv, kind, kindLabel, seed),
+      paper: (seed) => named(buildTv12(tv, kind, kindLabel, seed, level)),
     };
   }
 
@@ -171,9 +179,10 @@ export function getQuickExam(grade: number, subject: string, kind: ExamKind): Qu
         `Luyện từ và câu: ${[...new Set([t8, t9])].map((t) => tv.topicNames[t]).join(", ")}`,
         "Câu hỏi viết 1–2 câu (chấm trên giấy)",
         "Kiểm tra viết: một đề tập làm văn (in kèm, chấm trên giấy)",
+        ...(NC ? [hardNote + " (nhiều câu luyện từ và câu hơn, đề văn có yêu cầu thêm)"] : []),
       ],
-      count: 9, minutes: 35,
-      paper: (seed) => buildTiengViet(tv, kind, kindLabel, seed),
+      count: NC ? 8 : 9, minutes: 35,
+      paper: (seed) => named(buildTiengViet(tv, kind, kindLabel, seed, level)),
     };
   }
 
@@ -183,25 +192,25 @@ export function getQuickExam(grade: number, subject: string, kind: ExamKind): Qu
   if (topics.length === 0) return null;
   if (grade === 5) {
     return {
-      ...base, scope: [...topics.map((t) => t.title), "Có câu hình vẽ, đặt tính, tìm x và bài toán có lời văn như đề thật"],
+      ...base, scope: [...topics.map((t) => t.title), "Có câu hình vẽ, đặt tính, tìm x và bài toán có lời văn như đề thật", ...(NC ? [hardNote] : [])],
       count: 16, minutes: 40,
-      paper: (seed) => buildToan5(kind, kindLabel, seed),
+      paper: (seed) => named(buildToan5(kind, kindLabel, seed, level)),
     };
   }
   if (!isSmallGrade(grade)) return null;
   return {
-    ...base, scope: [...topics.map((t) => t.title), FIGURE_NOTE[grade]],
+    ...base, scope: [...topics.map((t) => t.title), FIGURE_NOTE[grade], ...(NC ? [hardNote] : [])],
     count: toanCount(grade, kind), minutes: toanMinutes(grade),
-    paper: (seed) => buildToan1to4(grade, kind, kindLabel, seed),
+    paper: (seed) => named(buildToan1to4(grade, kind, kindLabel, seed, level)),
   };
 }
 
 /** Đọc lại spec từ khoá trong URL (`?de=`); khoá lạ → null. */
-export function quickExamById(id: string | undefined | null): QuickExamSpec | null {
+export function quickExamById(id: string | undefined | null, level: ExamLevel = "co-ban"): QuickExamSpec | null {
   const m = id?.match(/^(toan|tieng-viet|tieng-anh)-(\d)-(giua-hk[12]|cuoi-hk[12])$/);
   if (!m || !isExamKind(m[3])) return null;
   const subject = Object.keys(SUBJECT_SLUG).find((k) => SUBJECT_SLUG[k] === m[1])!;
-  return getQuickExam(Number(m[2]), subject, m[3]);
+  return getQuickExam(Number(m[2]), subject, m[3], level);
 }
 
 /** Môn nào của lớp này có đề tự sinh (để giao diện gắn nhãn "Sắp có" cho môn còn lại). */
@@ -252,5 +261,5 @@ export function rowToQuestion(row: GenQuestionRow, id: number): Question {
 }
 
 export function quickExamHref(spec: QuickExamSpec, seed: string): string {
-  return `/quiz?de=${spec.id}&seed=${encodeURIComponent(seed)}`;
+  return `/quiz?de=${spec.id}&seed=${encodeURIComponent(seed)}${spec.level === "nang-cao" ? `&muc=${LEVEL_PARAM}` : ""}`;
 }

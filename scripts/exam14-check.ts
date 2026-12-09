@@ -239,8 +239,15 @@ function expected(row: PaperQuestion["row"]): Q | string | null {
   if ((m = c.match(/^Số (\d+) gồm (\d+) và (?:___|…)\.?$/))) return q(+m[1] - +m[2]);
 
   /* — Bài toán có lời văn mới — */
+  // Mức Nâng cao: hai bước (lib/exam5/nangCao.ts).
+  if ((m = c.match(/^(?:\S+ )?(?:\S+ )?.*?có ([\d.]+) cái nhãn vở\. \S+ có (nhiều|ít) hơn \S+ ([\d.]+) cái nhãn vở\. Hỏi cả hai bạn có tất cả/))) {
+    const [a, d] = [m[1], m[3]].map((x) => Number(x.replace(/\./g, "")));
+    return q(a + (m[2] === "nhiều" ? a + d : a - d));
+  }
   if (c.startsWith("Viết phép tính thích hợp: ")) {
-    const [a, b] = [...c.matchAll(/\d+/g)].map((x) => +x[0]);
+    const nums = [...c.matchAll(/\d+/g)].map((x) => +x[0]);
+    if (nums.length === 3 && /(sau đó|rồi)/.test(c)) return q(nums[0] - nums[1] + nums[2]);
+    const [a, b] = nums;
     if (/tất cả|cả hai/.test(c)) return q(a + b);
     if (/còn lại/.test(c)) return q(a - b);
     return null;
@@ -282,11 +289,12 @@ const mustDerive = (row: PaperQuestion["row"]) =>
   !!svgOf(row) || /^(?:[\d.]+|___|…) [+\-×:] (?:[\d.]+|___|…) = (?:___|…|[\d.]+)$/.test(row.content) || row.content.startsWith("Viết phép tính thích hợp");
 
 let checked = 0;
+const LEVELS = ["co-ban", "nang-cao"] as const;
 for (const g of [1, 2, 3, 4] as SmallGrade[]) {
   for (const k of EXAM_KINDS) {
-    for (let s = 0; s < SEEDS; s++) {
-      const paper = buildToan1to4(g, k.key, k.label, `c${s}`);
-      const where = `lớp ${g} ${k.key}/c${s}`;
+    for (const level of LEVELS) for (let s = 0; s < SEEDS; s++) {
+      const paper = buildToan1to4(g, k.key, k.label, `c${s}`, level);
+      const where = `lớp ${g} ${k.key}/c${s}/${level}`;
       if (sectionPoints(paper) !== 10) fail(`${where}: tổng điểm ${sectionPoints(paper)}`);
       if (paperRows(paper).length !== toanCount(g, k.key)) fail(`${where}: ${paperRows(paper).length} câu, toanCount = ${toanCount(g, k.key)}`);
       const qs = paper.sections.flatMap((sec) => sec.items).flatMap((it) => (isGroup(it) ? it.parts : [it]));

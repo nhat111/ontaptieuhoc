@@ -16,6 +16,7 @@ import type { ExamKind } from "../quickExam";
 import { itemRng } from "../tvGen/core";
 import type { ExamPaper, PaperQuestion, PaperSection } from "./paper";
 import { EN_LISTEN_CLIPS, EN_PASSAGE_CLIPS } from "../enListenClips";
+import { kindsUpTo, levelSeedPart, type ExamLevel } from "./level";
 
 /** Một lượt hội thoại: `a` chứa nguyên văn `key`; `wrong` là hai đáp án nhiễu cùng loại. */
 export interface EnQa { q: string; a: string; key: string; wrong: [string, string] }
@@ -59,9 +60,10 @@ export const EN_UNITS: Record<ExamKind, [number, number]> = {
   "giua-hk1": [1, 5], "cuoi-hk1": [1, 10], "giua-hk2": [11, 15], "cuoi-hk2": [11, 20],
 };
 
-export const unitsFor = (c: EnContent, kind: ExamKind) => {
+/** Mức Nâng cao ôn cả năm: các Unit từ đầu sách tới hết kì này. */
+export const unitsFor = (c: EnContent, kind: ExamKind, level: ExamLevel = "co-ban") => {
   const [a, b] = EN_UNITS[kind];
-  return c.units.filter((u) => u.n >= a && u.n <= b);
+  return c.units.filter((u) => u.n >= (level === "nang-cao" ? 1 : a) && u.n <= b);
 };
 export const enPassages = (c: EnContent, kind: ExamKind) => c.passages.filter((p) => p.kinds.includes(kind));
 
@@ -128,9 +130,10 @@ const SPEAKING_RUBRIC: [string, number][] = [
   ["Nói trôi chảy, tự tin, trả lời bằng câu đầy đủ", 0.5],
 ];
 
-export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, seed: string): ExamPaper {
-  const r: Rng = mulberry32(seedFrom(`en${c.grade}|${kind}|${seed}`));
-  const units = unitsFor(c, kind);
+export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, seed: string, level: ExamLevel = "co-ban"): ExamPaper {
+  const nc = level === "nang-cao";
+  const r: Rng = mulberry32(seedFrom(`en${c.grade}|${kind}|${levelSeedPart(level)}${seed}`));
+  const units = unitsFor(c, kind, level);
   const qas = shuffle(r, units.flatMap((u) => u.qa));
   const q = (rw: GenQuestionRow, points: number, extra: Partial<PaperQuestion> = {}): PaperQuestion => ({ row: rw, points, ...extra });
 
@@ -163,7 +166,8 @@ export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, s
   }
 
   // Reading 2: bài đọc + True / False.
-  const passage = pick(r, enPassages(c, kind));
+  // Nâng cao: bài đọc của kì này hoặc các kì trước.
+  const passage = pick(r, nc ? c.passages.filter((p) => p.kinds.some((k) => kindsUpTo(kind).includes(k))) : enPassages(c, kind));
   const tf = passage.tf.map((t) => q(row(t.s, ["True", "False"], t.answer, t.explain), 0.5));
 
   // Writing 1: chọn đáp án đúng.
@@ -177,6 +181,8 @@ export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, s
     const more = shuffle(r, units.flatMap((u) => u.sentences ?? []).filter(reorderable));
     pool = [...pool, ...more.map((a) => ({ q: "", a, key: "", wrong: ["", ""] as [string, string] }))];
   }
+  // Nâng cao: ưu tiên câu dài (nhiều từ cần sắp xếp hơn).
+  if (nc) pool = [...pool].sort((x, y) => tokens(y.a).length - tokens(x.a).length);
   const reo = pool.slice(0, 2).map((x) => {
     // Tên riêng nhiều tiếng (Nha Trang, City Museum) giữ thành một thẻ.
     const parts = shuffle(itemRng("parts", x.a), tokens(x.a).reduce<string[]>((acc, w, i, ws) => {

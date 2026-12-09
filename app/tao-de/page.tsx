@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import QuickExamClient from "@/components/quickExam/QuickExamClient";
 import { GRADES, isGrade, resolveSubject } from "@/lib/subjects";
 import { isExamKind, type ExamKind } from "@/lib/quickExam";
+import { levelFromParam } from "@/lib/exam5/level";
 import { getThcsPoolSizes } from "@/lib/db";
 
 const TITLE = "Tạo đề kiểm tra giữa kì, cuối kì nhanh";
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 export const revalidate = 300;
 
 interface Props {
-  searchParams: Promise<{ lop?: string; loai?: string; mon?: string }>;
+  searchParams: Promise<{ lop?: string; loai?: string; mon?: string; muc?: string }>;
 }
 
 export default async function QuickExamPage({ searchParams }: Props) {
@@ -45,7 +46,7 @@ export default async function QuickExamPage({ searchParams }: Props) {
           </p>
         </div>
       </section>
-      <QuickExamClient initialGrade={grade} initialKind={kind} initialSubject={subject} thcsPool={thcsPool} />
+      <QuickExamClient initialGrade={grade} initialKind={kind} initialSubject={subject} initialLevel={levelFromParam(sp.muc)} thcsPool={thcsPool} />
     </div>
   );
 }

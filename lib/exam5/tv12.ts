@@ -16,6 +16,7 @@ import { toQuestionRow, type GenQuestionRow } from "../mathGen";
 import type { ExamKind } from "../quickExam";
 import type { ExamPaper, PaperQuestion, PaperSection, ReadAloud } from "./paper";
 import type { TvMcq } from "./tvContent";
+import { kindsUpTo, levelSeedPart, type ExamLevel } from "./level";
 
 export interface Tv12Passage {
   id: string;
@@ -122,8 +123,17 @@ const WRITING_RUBRIC: [string, number][] = [
   ["Chữ viết rõ ràng, trình bày sạch đẹp", 1],
 ];
 
-export function buildTv12(c: Tv12Content, kind: ExamKind, kindLabel: string, seed: string): ExamPaper {
-  const r = mulberry32(seedFrom(`tv${c.grade}|${kind}|${seed}`));
+/** Yêu cầu thêm cho đoạn văn lớp 2 mức Nâng cao (dùng kiến thức luyện từ và câu đã học). */
+const NC_WRITING_2 = "Yêu cầu thêm: dùng ít nhất một từ chỉ đặc điểm và một câu có dấu phẩy.";
+
+export function buildTv12(c: Tv12Content, kind: ExamKind, kindLabel: string, seed: string, level: ExamLevel = "co-ban"): ExamPaper {
+  const nc = level === "nang-cao";
+  const r = mulberry32(seedFrom(`tv${c.grade}|${kind}|${levelSeedPart(level)}${seed}`));
+  // Nâng cao ôn tổng hợp: bộ sinh chính tả, luyện từ và câu của kì này và các kì trước (đã học rồi nên
+  // lớp 1 vẫn chỉ gặp những âm, vần đã dạy).
+  const ks = nc ? kindsUpTo(kind) : [kind];
+  // Một kì: giữ nguyên danh sách (kể cả khi có bộ sinh lặp) để đề Cơ bản không đổi.
+  const union = (pick1: (k: ExamKind) => Generator[]) => (ks.length === 1 ? pick1(ks[0]) : [...new Set(ks.flatMap(pick1))]);
   const passage = pick(r, tv12Passages(c, kind));
   const [readMin, vietMin] = TV12_MINUTES[c.grade];
   const q = (row: GenQuestionRow, points: number): PaperQuestion => ({ row, points });
@@ -134,21 +144,21 @@ export function buildTv12(c: Tv12Content, kind: ExamKind, kindLabel: string, see
   let writing: ExamPaper["writing"];
   if (c.grade === 1) {
     docHieu = passage.questions.map((m) => q(mcqRow(m, r), 1));
-    vietItems = fromGenerators(c.spelling[kind], 3, r, seen).map((row) => q(row, 1));
+    vietItems = fromGenerators(union((k) => c.spelling[k]), 3, r, seen).map((row) => q(row, 1));
   } else {
     const l = c.ltvc![kind];
     docHieu = [
       ...passage.questions.map((m) => q(mcqRow(m, r), 0.5)),
       q(mcqRow(passage.ltvc!, r), 1),
-      ...fromGenerators([pick(r, l.c6)], 1, r, seen).map((row) => q(row, 1)),
-      ...fromGenerators([pick(r, l.c7)], 1, r, seen).map((row) => q(row, 1)),
+      ...fromGenerators([pick(r, nc ? union((k) => c.ltvc![k].c6) : l.c6)], 1, r, seen).map((row) => q(row, 1)),
+      ...fromGenerators([pick(r, nc ? union((k) => c.ltvc![k].c7) : l.c7)], 1, r, seen).map((row) => q(row, 1)),
       {
         row: { content: passage.open!.q, type: "short", options: [], correct_answer: "", explanation: JSON.stringify({ solution: passage.open!.hint }) },
         points: 1, work: "lines", lines: 2, open: { answerHint: passage.open!.hint },
       },
     ];
-    vietItems = fromGenerators(c.spelling[kind], 2, r, seen).map((row) => q(row, 0.5));
-    writing = { title: "Viết đoạn văn", prompt: pick(r, c.writing![kind]), points: 6, minutes: 25, rubric: WRITING_RUBRIC, lines: 9 };
+    vietItems = fromGenerators(union((k) => c.spelling[k]), 2, r, seen).map((row) => q(row, 0.5));
+    writing = { title: "Viết đoạn văn", prompt: pick(r, c.writing![kind]) + (nc ? ` ${NC_WRITING_2}` : ""), points: 6, minutes: 25, rubric: WRITING_RUBRIC, lines: 9 };
   }
 
   const sections: PaperSection[] = [

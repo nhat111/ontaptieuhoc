@@ -11,6 +11,7 @@ import { buildPaperHtml, schoolYearOf } from "@/lib/exam5/print";
 import { htmlToDocx } from "@/lib/docx";
 import { gradeTheme } from "@/lib/gradeTheme";
 import { track } from "@/lib/usage";
+import { EXAM_LEVELS, type ExamLevel } from "@/lib/exam5/level";
 import { THCS_MIN_POOL, isThcsGrade, thcsExamCount, thcsExamId, thcsMinutes, thcsTitle } from "@/lib/thcsExam";
 import MathText from "@/components/MathText";
 import PdfPreview from "@/components/PdfPreview";
@@ -27,20 +28,22 @@ interface Props {
   initialGrade: number;
   initialKind: ExamKind;
   initialSubject: string;
+  initialLevel?: ExamLevel;
   /** Số câu trong các đề đã nhập của lớp 6–9, khoá `lớp|môn` (THCS rút đề từ kho này). */
   thcsPool?: Record<string, number>;
 }
 
-export default function QuickExamClient({ initialGrade, initialKind, initialSubject, thcsPool = {} }: Props) {
+export default function QuickExamClient({ initialGrade, initialKind, initialSubject, initialLevel = "co-ban", thcsPool = {} }: Props) {
   const [grade, setGrade] = useState(initialGrade);
   const [kind, setKind] = useState<ExamKind>(initialKind);
   const [subject, setSubject] = useState(initialSubject);
+  const [level, setLevel] = useState<ExamLevel>(initialLevel);
   const [answers, setAnswers] = useState<AnswerMode>("solutions");
   // Câu hỏi chỉ sinh sau khi bấm "Tạo đề" (sinh lúc render sẽ lệch giữa server và trình duyệt).
   const [seed, setSeed] = useState<string | null>(null);
   const [pdfHtml, setPdfHtml] = useState<string | null>(null);
 
-  const spec = useMemo(() => getQuickExam(grade, subject, kind), [grade, subject, kind]);
+  const spec = useMemo(() => getQuickExam(grade, subject, kind, level), [grade, subject, kind, level]);
   const paper = useMemo(() => (spec && seed ? spec.paper(seed) : null), [spec, seed]);
   const rows = useMemo(() => (paper ? paperRows(paper) : []), [paper]);
   const theme = gradeTheme(grade);
@@ -57,19 +60,20 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
   }
   function pickKind(k: ExamKind) { setKind(k); setSeed(null); }
   function pickSubject(s: string) { setSubject(s); setSeed(null); }
+  function pickLevel(l: ExamLevel) { setLevel(l); setSeed(null); }
 
   function html(o: { autoPrint?: boolean; forWord?: boolean }) {
     return buildPaperHtml(paper!, { answers, schoolYear: schoolYearOf(new Date()), ...o });
   }
 
   async function downloadDoc() {
-    track("quick_exam_word", { grade, detail: `${subject} · ${kind}` });
+    track("quick_exam_word", { grade, detail: `${subject} · ${kind}${level === "nang-cao" ? " · nâng cao" : ""}` });
     // File .docx (Word và LibreOffice đều mở được); hình SVG được vẽ lại thành PNG trong htmlToDocx.
     const blob = await htmlToDocx(html({ forWord: true }));
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${spec!.id}-${seed}.docx`;
+    a.download = `${spec!.id}${level === "nang-cao" ? "-nang-cao" : ""}-${seed}.docx`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -77,7 +81,7 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
   }
 
   function openPdf() {
-    track("quick_exam_print", { grade, detail: `${subject} · ${kind}` });
+    track("quick_exam_print", { grade, detail: `${subject} · ${kind}${level === "nang-cao" ? " · nâng cao" : ""}` });
     setPdfHtml(html({}));
   }
 
@@ -135,6 +139,20 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
           </div>
         </Step>
 
+        {spec && !thcs && (
+          <Step n={4} title="Chọn mức độ">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {EXAM_LEVELS.map((l) => (
+                <button key={l.key} onClick={() => pickLevel(l.key)} aria-pressed={l.key === level}
+                  className={`rounded-xl border-2 px-4 py-2.5 text-left transition-colors ${l.key === level ? "border-primary-500 bg-primary-50" : "border-slate-200 bg-white hover:border-primary-200"}`}>
+                  <span className={`block text-sm font-extrabold ${l.key === level ? "text-primary-700" : "text-slate-700"}`}>{l.label}</span>
+                  <span className="block text-xs leading-snug text-slate-500">{l.hint}</span>
+                </button>
+              ))}
+            </div>
+          </Step>
+        )}
+
         {thcsReady ? (
           <>
             <div className={`rounded-2xl border ${theme.border} ${theme.soft} p-4`}>
@@ -186,7 +204,7 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
             </div>
 
             <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-              <button onClick={() => { setSeed(newSeed()); track("quick_exam_create", { grade, detail: `${subject} · ${kind}` }); }}
+              <button onClick={() => { setSeed(newSeed()); track("quick_exam_create", { grade, detail: `${subject} · ${kind}${level === "nang-cao" ? " · nâng cao" : ""}` }); }}
                 className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 text-base font-extrabold transition-all active:translate-y-0.5 ${
                   seed
                     ? "border-2 border-slate-200 bg-white text-slate-700 hover:border-primary-300"
@@ -285,7 +303,7 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
       {pdfHtml && spec && (
         <PdfPreview
           html={pdfHtml}
-          fileName={`${spec.id}-${seed}`}
+          fileName={`${spec.id}${level === "nang-cao" ? "-nang-cao" : ""}-${seed}`}
           title={spec.title}
           onPrint={printExam}
           onClose={() => setPdfHtml(null)}

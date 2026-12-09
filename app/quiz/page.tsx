@@ -4,18 +4,19 @@ import QuizClient from "@/components/quiz/QuizClient";
 import { getQuestionsFromDB, getLessonMetaFromDB, getThcsPool } from "@/lib/db";
 import { cleanSeed, quickExamById, quickExamHref, rowToQuestion } from "@/lib/quickExam";
 import { paperRows } from "@/lib/exam5/paper";
+import { levelFromParam } from "@/lib/exam5/level";
 import { passageAudio } from "@/lib/exam5/tiengAnh";
 import type { Reading } from "@/lib/quizData";
 import { THCS_MIN_POOL, cleanPool, parseThcsId, pickThcsQuestions, thcsExamCount, thcsMinutes, thcsTitle } from "@/lib/thcsExam";
 import Link from "next/link";
 
 interface Props {
-  searchParams: Promise<{ lessonId?: string; de?: string; seed?: string }>;
+  searchParams: Promise<{ lessonId?: string; de?: string; seed?: string; muc?: string }>;
 }
 
 /** `?de=toan-3-cuoi-hk1&seed=abc` — đề tự sinh (lib/quickExam.ts), không có trong DB. */
-function quickExamOf(sp: { de?: string; seed?: string }) {
-  const spec = quickExamById(sp.de);
+function quickExamOf(sp: { de?: string; seed?: string; muc?: string }) {
+  const spec = quickExamById(sp.de, levelFromParam(sp.muc));
   const seed = cleanSeed(sp.seed);
   return spec && seed ? { spec, seed } : null;
 }
