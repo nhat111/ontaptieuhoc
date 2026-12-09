@@ -51,5 +51,6 @@ Sinh đề ~1–2 ms/đề, chạy trên máy, không AI, không DB. Cùng `seed
 
 - `lib/exam5/daDang.ts`: `khungRng`, `scopeKinds`, `dungSai`, `diverseMcq`, `pickOr`; `khungDa` trong `toan5.ts` và `toan1to4.ts` dựng `Blueprint` riêng cho từng seed (cùng số câu, cùng điểm).
 - Câu trắc nghiệm: giữ / đổi sang dạng khác trong phạm vi kì / thành "Đúng hay sai?" (tối đa 2). Bài 1–4 lấy ngẫu nhiên trong các dạng của kì; lớp 3–5 có thêm bài "Tính giá trị biểu thức".
-- Đổi cả đề Cơ bản: link Toán đã chia sẻ trước thay đổi này mở ra đề khác (Tiếng Việt, Tiếng Anh không đổi).
-- Chưa làm: câu chọn nhiều đáp án, bài toán 2 ý a) b), đa dạng khung Tiếng Việt / Tiếng Anh.
+- Tiếng Việt 1–5 / Tiếng Anh 3–5: cùng cách (bài đọc, chủ đề, chính tả, đề viết lấy trong phạm vi kì; Đúng/Sai từ câu trắc nghiệm; Tiếng Anh: True/False từ câu ngữ pháp, xáo True/False của bài đọc). Đã thử và bỏ: điền hội thoại từ câu nghe (đáp án không duy nhất khi không có file nghe).
+- Đổi cả đề Cơ bản: link đề tiểu học đã chia sẻ trước thay đổi này mở ra đề khác.
+- Chưa làm: câu chọn nhiều đáp án, bài toán 2 ý a) b).

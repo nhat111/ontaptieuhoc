@@ -7,6 +7,7 @@
 
 import { type Draft, type Generator, type Rng, mulberry32, seedFrom } from "../mathGen/core";
 import type { ExamKind } from "../quickExam";
+import type { TvMcq } from "./tvContent";
 
 export const khungRng = (tag: string, kind: ExamKind, seed: string): Rng => mulberry32(seedFrom(`khung|${tag}|${kind}|${seed}`));
 
@@ -102,4 +103,26 @@ export function diverseMcq(vr: Rng, mcq: Generator[], pool: Generator[], maxDung
 export function pickOr<T>(vr: Rng, keep: T, pool: T[], pKeep = 0.4): T {
   if (!pool.length || vr() < pKeep) return keep;
   return pool[Math.floor(vr() * pool.length)];
+}
+
+/* ═════════════ Tiếng Việt: câu "Đúng hay sai?" từ câu trắc nghiệm ═════════════ */
+
+export const DUNG_SAI = ["Đúng", "Sai"];
+/** Câu trắc nghiệm đã là Đúng/Sai: giữ nguyên thứ tự hai lựa chọn khi xáo đáp án. */
+export const isDungSaiMcq = (options: string[]) => options.length === 2 && options[0] === DUNG_SAI[0] && options[1] === DUNG_SAI[1];
+
+/**
+ * Câu hỏi + một đáp án → mệnh đề "Đúng hay sai?". Đáp án đúng hoặc một đáp án nhiễu (chọn bằng `vr`).
+ * Câu có xuống dòng hoặc quá dài thì giữ nguyên.
+ */
+export function tvDungSai(m: TvMcq, vr: Rng): TvMcq {
+  if (/\n/.test(m.q) || m.q.length > 160) return m;
+  const wrong = m.options.filter((o) => o !== m.answer);
+  const truth = vr() < 0.5 || !wrong.length;
+  const shown = truth ? m.answer : wrong[Math.floor(vr() * wrong.length)];
+  return {
+    q: `Đúng hay sai? ${m.q} Đáp án: “${shown}”.`,
+    options: [...DUNG_SAI], answer: truth ? "Đúng" : "Sai",
+    explain: `Đáp án đúng của câu hỏi là “${m.answer}”, nên khẳng định trên ${truth ? "đúng" : "sai"}. ${m.explain}`,
+  };
 }

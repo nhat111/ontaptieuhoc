@@ -17,12 +17,13 @@ import { TV5, type TvContent, type TvMcq } from "./tvContent";
 import { TV4 } from "./tvContent4";
 import { TV3 } from "./tvContent3";
 import { levelSeedPart, type ExamLevel } from "./level";
+import { isDungSaiMcq, khungRng, scopeKinds, tvDungSai } from "./daDang";
 
 export const TV_CONTENT: Record<number, TvContent> = { 3: TV3, 4: TV4, 5: TV5 };
 
 function mcqRow(m: TvMcq, r: Rng): GenQuestionRow {
   return {
-    content: m.q, type: "mcq", options: shuffle(r, m.options), correct_answer: m.answer,
+    content: m.q, type: "mcq", options: isDungSaiMcq(m.options) ? m.options : shuffle(r, m.options), correct_answer: m.answer,
     explanation: JSON.stringify({ solution: m.explain }),
   };
 }
@@ -43,26 +44,40 @@ export function buildTiengViet(c: TvContent, kind: ExamKind, kindLabel: string, 
   const nc = level === "nang-cao";
   // Lớp 5 giữ tiền tố "tv5|" như trước: link đề cũ (?de=…&seed=…) mở lại đúng đề.
   const r = mulberry32(seedFrom(`tv${c.grade}|${kind}|${levelSeedPart(level)}${seed}`));
-  const passage = pick(r, passagesFor(c, kind));
-  const [t8, t9] = c.ltvcByKind[kind];
-  const q = (m: TvMcq, points: number): PaperQuestion => ({ row: mcqRow(m, r), points });
+  // Khung riêng của từng seed (lib/exam5/daDang.ts), chọn bằng RNG riêng nên không lệch dòng số của `r`.
+  const vr = khungRng(`tv${c.grade}${levelSeedPart(level)}`, kind, seed);
+  const scope = scopeKinds(kind);
+  const scopePassages = [...new Set(scope.flatMap((k) => passagesFor(c, k)))];
+  const passage = pick(r, vr() < 0.4 ? scopePassages : passagesFor(c, kind));
+  const topics = [...new Set(scope.flatMap((k) => c.ltvcByKind[k]))];
+  const [own8, own9] = c.ltvcByKind[kind];
+  // Hai chủ đề luyện từ và câu: của kì, hoặc đổi sang chủ đề khác trong phạm vi kì (không trùng nhau).
+  const t8 = vr() < 0.5 ? own8 : topics[Math.floor(vr() * topics.length)];
+  let t9 = vr() < 0.5 ? own9 : topics[Math.floor(vr() * topics.length)];
+  if (t9 === t8 && topics.length > 1 && vr() < 0.7) t9 = topics.find((t) => t !== t8)!;
+  // Tối đa 2 câu đọc hiểu / luyện từ và câu đổi sang "Đúng hay sai?" (không đổi câu đầu: câu dễ nhất).
+  let ds = 0;
+  const q = (m: TvMcq, points: number, allowDs = true): PaperQuestion => {
+    if (allowDs && ds < 2 && vr() < 0.3) { ds++; m = tvDungSai(m, vr); }
+    return { row: mcqRow(m, r), points };
+  };
 
-  // Đề Cơ bản giữ nguyên thứ tự dùng số ngẫu nhiên như trước (link đã chia sẻ không đổi).
-  // Nâng cao: bỏ hai câu nhớ lại đầu bài (câu hỏi đọc hiểu xếp từ dễ đến khó), thêm một câu luyện từ và
-  // câu thứ ba rút từ cả hai chủ đề của kì — đọc hiểu 2 điểm + luyện từ và câu 4 điểm + câu mở 1 điểm.
   const used = new Set([passage.ltvc.q]);
-  const bankNc = (topic: string) => {
+  const bank = (topic: string) => {
     const m = pick(r, c.ltvcBank[topic].filter((x) => !used.has(x.q)));
     used.add(m.q);
     return m;
   };
+  // Cơ bản: câu 1–6 đọc hiểu, câu 7 luyện từ và câu trên bài, câu 8–9 theo kì.
+  // Nâng cao: bỏ hai câu nhớ lại đầu bài (câu hỏi đọc hiểu xếp từ dễ đến khó), thêm một câu luyện từ và
+  // câu thứ ba rút từ cả hai chủ đề — đọc hiểu 2 điểm + luyện từ và câu 4 điểm + câu mở 1 điểm.
   const head: PaperQuestion[] = nc
-    ? [...passage.questions.slice(2).map((m) => q(m, 0.5)), q(passage.ltvc, 1), q(bankNc(t8), 1), q(bankNc(t9), 1), q(bankNc(pick(r, [t8, t9])), 1)]
+    ? [...passage.questions.slice(2).map((m, i) => q(m, 0.5, i > 0)), q(passage.ltvc, 1, false), q(bank(t8), 1), q(bank(t9), 1), q(bank(pick(r, [t8, t9])), 1)]
     : [
-      ...passage.questions.map((m) => q(m, 0.5)),
-      q(passage.ltvc, 1),
-      q(pick(r, c.ltvcBank[t8].filter((m) => m.q !== passage.ltvc.q)), 1),
-      q(pick(r, c.ltvcBank[t9].filter((m) => m.q !== passage.ltvc.q)), 1),
+      ...passage.questions.map((m, i) => q(m, 0.5, i > 0)),
+      q(passage.ltvc, 1, false),
+      q(bank(t8), 1),
+      q(bank(t9), 1),
     ];
   const items: PaperQuestion[] = [
     ...head,
@@ -82,6 +97,6 @@ export function buildTiengViet(c: TvContent, kind: ExamKind, kindLabel: string, 
       note: "Đọc bài văn trên rồi khoanh vào chữ đặt trước câu trả lời đúng hoặc làm theo yêu cầu.",
       label: "Câu", items,
     }],
-    writing: { title: "B. KIỂM TRA VIẾT", prompt: pick(r, c.writing[kind]) + (nc ? ` ${NC_WRITING[c.grade]}` : ""), points: 10, minutes: 40 },
+    writing: { title: "B. KIỂM TRA VIẾT", prompt: pick(r, vr() < 0.35 ? [...new Set(scope.flatMap((k) => c.writing[k]))] : c.writing[kind]) + (nc ? ` ${NC_WRITING[c.grade]}` : ""), points: 10, minutes: 40 },
   };
 }
