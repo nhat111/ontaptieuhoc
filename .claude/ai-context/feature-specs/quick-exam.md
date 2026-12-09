@@ -46,3 +46,10 @@ Sinh đề ~1–2 ms/đề, chạy trên máy, không AI, không DB. Cùng `seed
 - Toán 1–5: thay 2–3 câu trắc nghiệm cuối + bài 3/4 bằng dạng khó hơn (`lib/exam5/nangCao.ts`, `harder()`); Tiếng Việt: đề viết khó hơn, ôn tích luỹ các kì trước; Tiếng Anh: dùng Unit của các kì trước, sắp xếp câu dài hơn.
 - Cơ bản giữ nguyên từng byte (kiểm bằng hash so với HEAD trước đó) để link đã chia sẻ không đổi.
 - Hạn chế: Tiếng Việt lớp 1 nâng cao chỉ ôn tích luỹ; vài generator cũ chưa có câu "hard".
+
+## Khung đề Toán 1–5 đa dạng theo seed
+
+- `lib/exam5/daDang.ts`: `khungRng`, `scopeKinds`, `dungSai`, `diverseMcq`, `pickOr`; `khungDa` trong `toan5.ts` và `toan1to4.ts` dựng `Blueprint` riêng cho từng seed (cùng số câu, cùng điểm).
+- Câu trắc nghiệm: giữ / đổi sang dạng khác trong phạm vi kì / thành "Đúng hay sai?" (tối đa 2). Bài 1–4 lấy ngẫu nhiên trong các dạng của kì; lớp 3–5 có thêm bài "Tính giá trị biểu thức".
+- Đổi cả đề Cơ bản: link Toán đã chia sẻ trước thay đổi này mở ra đề khác (Tiếng Việt, Tiếng Anh không đổi).
+- Chưa làm: câu chọn nhiều đáp án, bài toán 2 ý a) b), đa dạng khung Tiếng Việt / Tiếng Anh.

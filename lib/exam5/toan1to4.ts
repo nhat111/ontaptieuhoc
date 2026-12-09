@@ -25,6 +25,7 @@ import { NAMES } from "../mathGen/shared";
 import type { ExamKind } from "../quickExam";
 import type { ExamPaper, PaperGroup, PaperItem, PaperQuestion, Work } from "./paper";
 import { asChoice, either, only, prettyRow, thuanTienPhanSo, tinhPhanSo } from "./toan5";
+import { diverseMcq, khungRng, pickOr, scopeKinds } from "./daDang";
 import { harder, levelSeedPart, type ExamLevel } from "./level";
 import { demSoThoaMan, haiBuocLop1, quyLuatDay, soLienTiep, tongNhieuHon } from "./nangCao";
 import {
@@ -832,6 +833,29 @@ const BLUEPRINTS: Record<1 | 2 | 3 | 4, Record<ExamKind, Blueprint>> = {
 
 export type SmallGrade = 1 | 2 | 3 | 4;
 
+/**
+ * Khung riêng của từng seed (lib/exam5/daDang.ts): đổi một số câu trắc nghiệm sang dạng khác của kì hoặc
+ * "Đúng hay sai?", bài 1 – 4 lấy trong các dạng của kì (lớp 3–4 thêm "Tính giá trị biểu thức" ở bài 1).
+ * Số câu và điểm giữ nguyên như BLUEPRINTS.
+ */
+function khungDa(grade: SmallGrade, kind: ExamKind, seed: string, level: ExamLevel): Blueprint {
+  const all = BLUEPRINTS[grade];
+  const bp = all[kind];
+  const vr = khungRng(`t${grade}${levelSeedPart(level)}`, kind, seed);
+  const scope = scopeKinds(kind).map((k) => all[k]);
+  const bieuThuc: GroupBp[] = grade === 3 ? [{ prompt: "Tính giá trị biểu thức:", gens: x4(LOP3.bieuThuc3), work: "lines" }]
+    : grade === 4 ? [{ prompt: "Tính giá trị biểu thức:", gens: x4(bieuThucLon), work: "lines" }] : [];
+  // Cùng số ý như bài 1 / bài 2 của khung gốc: đề in vẫn đủ chỗ và số câu làm trên máy không đổi.
+  const same = (b: GroupBp, ref: GroupBp) => b.gens.length === ref.gens.length;
+  return {
+    mcq: diverseMcq(vr, bp.mcq, scope.flatMap((b) => b.mcq)),
+    bai1: pickOr(vr, bp.bai1, [...scope.map((b) => b.bai1), ...(kind === "giua-hk1" ? [] : bieuThuc)].filter((b) => same(b, bp.bai1)), 0.35),
+    bai2: pickOr(vr, bp.bai2, scope.map((b) => b.bai2).filter((b) => same(b, bp.bai2)), 0.5),
+    bai3: pickOr(vr, bp.bai3, scope.map((b) => b.bai3), 0.3),
+    bai4: pickOr(vr, bp.bai4, scope.map((b) => b.bai4), 0.3),
+  };
+}
+
 /* ═════════════ Mức Nâng cao ═════════════ */
 
 /**
@@ -891,7 +915,8 @@ export function toanCount(grade: SmallGrade, kind: ExamKind): number {
 
 export function buildToan1to4(grade: SmallGrade, kind: ExamKind, kindLabel: string, seed: string, level: ExamLevel = "co-ban"): ExamPaper {
   const r = mulberry32(seedFrom(`toan${grade}|${kind}|${levelSeedPart(level)}${seed}`));
-  const bp = level === "nang-cao" ? advanced(grade, kind, BLUEPRINTS[grade][kind]) : BLUEPRINTS[grade][kind];
+  const base = khungDa(grade, kind, seed, level);
+  const bp = level === "nang-cao" ? advanced(grade, kind, base) : base;
   const seen = new Set<string>();
   // Không có hai câu trùng nội dung trong một đề.
   const make = (g: Generator): GenQuestionRow => {

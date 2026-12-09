@@ -288,6 +288,28 @@ function expected(row: PaperQuestion["row"]): Q | string | null {
 const mustDerive = (row: PaperQuestion["row"]) =>
   !!svgOf(row) || /^(?:[\d.]+|___|…) [+\-×:] (?:[\d.]+|___|…) = (?:___|…|[\d.]+)$/.test(row.content) || row.content.startsWith("Viết phép tính thích hợp");
 
+import { correctOf, isDungSai, originals } from "./_dungSai";
+
+/** Câu "Đúng hay sai?": tìm câu gốc tính lại được ra đúng đáp án X. 1 = khớp, 0 = không tính lại được, -1 = lỗi. */
+function checkDungSai(row: PaperQuestion["row"], where: string): 1 | 0 {
+  const X = correctOf(row);
+  if (X === null) { fail(`${where}: Đúng/Sai thiếu đáp án gốc — ${row.content}`); return 0; }
+  let found = false, shownX = false;
+  for (const { orig, shownIsX } of originals(row, X)) {
+    const n0 = errors.length;
+    const want = expected(orig);
+    errors.length = n0; // thử câu gốc đoán: lỗi của lần đoán sai không phải lỗi của đề
+    if (want === null) continue;
+    const ok = typeof want === "string" ? want === X : (() => { const g = firstQ(X); return !!g && eq(g, want); })();
+    if (!ok) continue;
+    found = true;
+    if (shownIsX) shownX = true;
+  }
+  if (!found) return 0;
+  if (row.correct_answer !== (shownX ? "Đúng" : "Sai")) fail(`${where}: ${row.content} → "${row.correct_answer}", mệnh đề ${shownX ? "đúng" : "sai"}`);
+  return 1;
+}
+
 let checked = 0;
 const LEVELS = ["co-ban", "nang-cao"] as const;
 for (const g of [1, 2, 3, 4] as SmallGrade[]) {
@@ -301,6 +323,11 @@ for (const g of [1, 2, 3, 4] as SmallGrade[]) {
       for (const pq of qs) {
         const row = pq.row;
         if (/undefined|NaN|Infinity|-\d/.test(row.content + row.options.join("") + row.correct_answer)) fail(`${where}: chuỗi lỗi/số âm — ${row.content}`);
+        if (isDungSai(row)) {
+          if (checkDungSai(row, where)) checked++;
+          else if (svgOf(row)) fail(`${where}: Đúng/Sai có hình không tính lại được — ${row.content}`);
+          continue;
+        }
         const want = expected(row);
         if (want === null) {
           if (mustDerive(row)) fail(`${where}: không tính lại được — ${row.content}`);
