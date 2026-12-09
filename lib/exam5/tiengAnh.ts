@@ -16,6 +16,8 @@ import type { ExamKind } from "../quickExam";
 import { itemRng } from "../tvGen/core";
 import type { ExamPaper, PaperQuestion, PaperSection } from "./paper";
 import { EN_LISTEN_CLIPS, EN_PASSAGE_CLIPS } from "../enListenClips";
+import { kindsUpTo, levelSeedPart, type ExamLevel } from "./level";
+import { khungRng, scopeKinds } from "./daDang";
 
 /** Một lượt hội thoại: `a` chứa nguyên văn `key`; `wrong` là hai đáp án nhiễu cùng loại. */
 export interface EnQa { q: string; a: string; key: string; wrong: [string, string] }
@@ -59,9 +61,10 @@ export const EN_UNITS: Record<ExamKind, [number, number]> = {
   "giua-hk1": [1, 5], "cuoi-hk1": [1, 10], "giua-hk2": [11, 15], "cuoi-hk2": [11, 20],
 };
 
-export const unitsFor = (c: EnContent, kind: ExamKind) => {
+/** Mức Nâng cao ôn cả năm: các Unit từ đầu sách tới hết kì này. */
+export const unitsFor = (c: EnContent, kind: ExamKind, level: ExamLevel = "co-ban") => {
   const [a, b] = EN_UNITS[kind];
-  return c.units.filter((u) => u.n >= a && u.n <= b);
+  return c.units.filter((u) => u.n >= (level === "nang-cao" ? 1 : a) && u.n <= b);
 };
 export const enPassages = (c: EnContent, kind: ExamKind) => c.passages.filter((p) => p.kinds.includes(kind));
 
@@ -128,9 +131,10 @@ const SPEAKING_RUBRIC: [string, number][] = [
   ["Nói trôi chảy, tự tin, trả lời bằng câu đầy đủ", 0.5],
 ];
 
-export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, seed: string): ExamPaper {
-  const r: Rng = mulberry32(seedFrom(`en${c.grade}|${kind}|${seed}`));
-  const units = unitsFor(c, kind);
+export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, seed: string, level: ExamLevel = "co-ban"): ExamPaper {
+  const nc = level === "nang-cao";
+  const r: Rng = mulberry32(seedFrom(`en${c.grade}|${kind}|${levelSeedPart(level)}${seed}`));
+  const units = unitsFor(c, kind, level);
   const qas = shuffle(r, units.flatMap((u) => u.qa));
   const q = (rw: GenQuestionRow, points: number, extra: Partial<PaperQuestion> = {}): PaperQuestion => ({ row: rw, points, ...extra });
 
@@ -163,20 +167,42 @@ export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, s
   }
 
   // Reading 2: bài đọc + True / False.
-  const passage = pick(r, enPassages(c, kind));
-  const tf = passage.tf.map((t) => q(row(t.s, ["True", "False"], t.answer, t.explain), 0.5));
+  // Nâng cao: bài đọc của kì này hoặc các kì trước.
+  // Khung riêng của từng seed (lib/exam5/daDang.ts): RNG riêng, không lệch dòng số của `r`.
+  const vr = khungRng(`en${c.grade}${levelSeedPart(level)}`, kind, seed);
+  const scope = scopeKinds(kind);
+  const wide = [...new Set(scope.flatMap((k) => enPassages(c, k)))];
+  const passage = pick(r, nc ? c.passages.filter((p) => p.kinds.some((k) => kindsUpTo(kind).includes(k))) : vr() < 0.4 ? wide : enPassages(c, kind));
+  // Bốn câu True / False xáo thứ tự (không đổi nội dung từng câu).
+  const tf = shuffle(vr, passage.tf).map((t) => q(row(t.s, ["True", "False"], t.answer, t.explain), 0.5));
 
-  // Writing 1: chọn đáp án đúng.
-  const gram = shuffle(r, units.flatMap((u) => u.gram)).slice(0, 4)
-    .map((g) => q(row(g.q, shuffle(r, g.options), g.answer, g.explain), 0.5));
+  // Writing 1: bốn câu, mỗi câu hoặc là chọn đáp án đúng, hoặc là "Is this sentence correct?" (True / False)
+  // dựng từ cùng câu ngữ pháp: điền đáp án đúng → True, điền một đáp án sai → False. Tối đa 2 câu True / False.
+  let tfGram = 0;
+  const gram = shuffle(r, units.flatMap((u) => u.gram)).slice(0, 4).map((g) => {
+    if (tfGram < 2 && g.q.split("___").length === 2 && vr() < 0.4) {
+      tfGram++;
+      const truth = vr() < 0.5;
+      const wrong = g.options.filter((o) => o !== g.answer);
+      const shown = truth ? g.answer : wrong[vr() < 0.5 ? 0 : 1];
+      return q(row(`Is this sentence correct? ${g.q.replace("___", shown)}`, ["True", "False"], truth ? "True" : "False",
+        truth ? `Đúng: ${g.explain}` : `Sai: câu đúng dùng “${g.answer}”. ${g.explain}`), 0.5);
+    }
+    return q(row(g.q, shuffle(r, g.options), g.answer, g.explain), 0.5);
+  });
+  const usedQa: EnQa[] = [];
 
   // Writing 2: câu đúng thứ tự — lấy câu trả lời của hội thoại chưa dùng ở phần nghe.
   // Thiếu câu (lớp 3: câu trả lời ngắn) mới lấy thêm câu mẫu — đề lớp 5 đã chia sẻ giữ nguyên.
-  let pool = qas.filter((x) => !listenQa.includes(x) && reorderable(x.a));
+  let pool = qas.filter((x) => !listenQa.includes(x) && !usedQa.includes(x) && reorderable(x.a));
+  // Thiếu câu sắp xếp (Unit ít hội thoại): dùng lại cả câu đã ra ở Writing 1.
+  if (pool.length < 2) pool = qas.filter((x) => !listenQa.includes(x) && reorderable(x.a));
   if (pool.length < 2) {
     const more = shuffle(r, units.flatMap((u) => u.sentences ?? []).filter(reorderable));
     pool = [...pool, ...more.map((a) => ({ q: "", a, key: "", wrong: ["", ""] as [string, string] }))];
   }
+  // Nâng cao: ưu tiên câu dài (nhiều từ cần sắp xếp hơn).
+  if (nc) pool = [...pool].sort((x, y) => tokens(y.a).length - tokens(x.a).length);
   const reo = pool.slice(0, 2).map((x) => {
     // Tên riêng nhiều tiếng (Nha Trang, City Museum) giữ thành một thẻ.
     const parts = shuffle(itemRng("parts", x.a), tokens(x.a).reduce<string[]>((acc, w, i, ws) => {
@@ -203,7 +229,7 @@ export function buildTiengAnh(c: EnContent, kind: ExamKind, kindLabel: string, s
     { title: "PART 1. LISTENING", note: "Listen and choose A, B or C. (Người lớn đọc lời ở trang hướng dẫn chấm, mỗi câu hai lần.)", label: "Question", items: listening },
     { title: "PART 2. READING – Task 1", note: "Choose the odd one out.", label: "Question", items: odd },
     { title: "PART 2. READING – Task 2", note: "Read the passage and choose True or False.", label: "Question", items: tf, passage: { title: passage.title, text: passage.text } },
-    { title: "PART 3. WRITING – Task 1", note: "Choose the correct answer A, B or C.", label: "Question", items: gram },
+    { title: "PART 3. WRITING – Task 1", note: "Choose the correct answer.", label: "Question", items: gram },
     { title: "PART 3. WRITING – Task 2", note: "Choose the sentence with the correct word order.", label: "Question", items: reo },
   ];
 

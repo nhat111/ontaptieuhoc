@@ -7,15 +7,18 @@
 //   3. Cùng seed → cùng đề (link /quiz?de=…&seed=… mở lại đúng đề, server khớp trình duyệt).
 //   4. Câu hỏi chuyển sang dạng của trang quiz chấm đúng đáp án đúng và chấm sai đáp án khác.
 //   5. Khoá trong URL đọc lại ra đúng spec; khoá lạ, môn chưa có bộ sinh → null.
+//   6. Mọi điều trên đúng cho cả hai mức Cơ bản và Nâng cao; đề Nâng cao khác đề Cơ bản cùng seed,
+//      có "(nâng cao)" trong tên và &muc=nc trong link.
 //
 // Chạy: npx tsx scripts/quick-exam-check.ts
 
 import { MATH_LESSONS } from "../lib/mathGen";
 import {
-  EXAM_KINDS, MATH_SCOPE, buildQuickExamRows, cleanSeed, getQuickExam, quickExamById, rowToQuestion,
+  EXAM_KINDS, MATH_SCOPE, buildQuickExamRows, cleanSeed, getQuickExam, quickExamById, quickExamHref, rowToQuestion,
 } from "../lib/quickExam";
 import { scoreAnswer } from "../lib/quizData";
 import { sectionPoints } from "../lib/exam5/paper";
+import { LEVEL_PARAM, type ExamLevel } from "../lib/exam5/level";
 
 const SEEDS = 200;
 const errors: string[] = [];
@@ -44,14 +47,22 @@ for (const [g, subject] of SUBJECTS) {
         else if (l.grade !== g) fail(`lớp ${g} ${k.key}: "${id}" là chủ đề lớp ${l.grade}`);
       }
     }
-    const spec = getQuickExam(g, subject, k.key);
+    for (const level of ["co-ban", "nang-cao"] as ExamLevel[]) {
+    const spec = getQuickExam(g, subject, k.key, level);
     if (!spec) { fail(`lớp ${g} ${k.key}: getQuickExam trả null`); continue; }
-    if (quickExamById(spec.id)?.id !== spec.id) fail(`${spec.id}: quickExamById không đọc lại được`);
+    if (quickExamById(spec.id, level)?.level !== level) fail(`${spec.id}: quickExamById không đọc lại được mức ${level}`);
+    const nc = level === "nang-cao";
+    if (nc !== spec.title.endsWith("(nâng cao)")) fail(`${spec.id}: tên đề không khớp mức ${level}`);
+    if (nc !== quickExamHref(spec, "abc").endsWith(`&muc=${LEVEL_PARAM}`)) fail(`${spec.id}: link không khớp mức ${level}`);
+    const basic = getQuickExam(g, subject, k.key)!;
+    let differs = 0;
 
     for (let s = 0; s < SEEDS; s++) {
       const seed = `s${s}`;
       const rows = buildQuickExamRows(spec, seed);
       const paper = spec.paper(seed);
+      if (nc && JSON.stringify(basic.paper(seed)) !== JSON.stringify(paper)) differs++;
+      if (nc && !paper.title.endsWith("(nâng cao)")) fail(`${spec.id}/${seed}: tờ đề thiếu "(nâng cao)"`);
       const pts = paper.viet
         ? sectionPoints({ ...paper, sections: paper.sections.filter((x) => !x.part) }) + (paper.readAloud?.points ?? 0)
         : sectionPoints(paper) + (paper.speaking?.points ?? 0) + (subject === "Tiếng Việt" ? 3 : 0);
@@ -73,6 +84,8 @@ for (const [g, subject] of SUBJECTS) {
         }
         if (!q.explanation) fail(`${spec.id}/${seed} câu ${i + 1}: thiếu lời giải`);
       });
+    }
+    if (nc && differs < SEEDS * 0.95) fail(`${spec.id}: đề Nâng cao chỉ khác đề Cơ bản ở ${differs}/${SEEDS} seed`);
     }
   }
 }

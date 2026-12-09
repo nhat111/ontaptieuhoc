@@ -139,14 +139,38 @@ function expected(q: PaperQuestion): number | null {
   return null;
 }
 
+import { correctOf, isDungSai, originals } from "./_dungSai";
+
+/** Câu "Đúng hay sai?": tìm câu gốc tính lại được ra đúng đáp án X (xem scripts/_dungSai.ts). */
+function checkDungSai(q: PaperQuestion, where: string): boolean {
+  const X = correctOf(q.row);
+  if (X === null) { fail(`${where}: Đúng/Sai thiếu đáp án gốc — ${q.row.content}`); return false; }
+  let found = false, shownX = false;
+  for (const { orig, shownIsX } of originals(q.row, X)) {
+    const want = expected({ ...q, row: orig });
+    if (want === null || !Number.isFinite(firstNumSafe(X)) || !close(firstNumSafe(X), want)) continue;
+    found = true;
+    if (shownIsX) shownX = true;
+  }
+  if (!found) return false;
+  if (q.row.correct_answer !== (shownX ? "Đúng" : "Sai")) fail(`${where}: ${q.row.content} → "${q.row.correct_answer}", mệnh đề ${shownX ? "đúng" : "sai"}`);
+  return true;
+}
+const firstNumSafe = (s: string) => { const m = s.match(new RegExp(N)); return m ? num(m[1]) : NaN; };
+
 let checked = 0;
 for (const k of EXAM_KINDS) {
-  for (let s = 0; s < 400; s++) {
-    const paper = buildToan5(k.key, k.label, `c${s}`);
-    if (sectionPoints(paper) !== 10) fail(`${k.key}/c${s}: tổng điểm ${sectionPoints(paper)}`);
+  for (const level of ["co-ban", "nang-cao"] as const) for (let s = 0; s < 400; s++) {
+    const paper = buildToan5(k.key, k.label, `c${s}`, level);
+    if (sectionPoints(paper) !== 10) fail(`${k.key}/c${s}/${level}: tổng điểm ${sectionPoints(paper)}`);
     const qs = paper.sections.flatMap((sec) => sec.items).flatMap((it) => (isGroup(it) ? it.parts : [it]));
     for (const q of qs) {
       if (/undefined|NaN|Infinity/.test(JSON.stringify(q.row))) fail(`${k.key}/c${s}: chuỗi lỗi — ${q.row.content}`);
+      if (isDungSai(q.row)) {
+        if (checkDungSai(q, `${k.key}/c${s}`)) checked++;
+        else if (svgOf(q)) fail(`${k.key}/c${s}: Đúng/Sai có hình không tính lại được — ${q.row.content}`);
+        continue;
+      }
       const want = expected(q);
       if (want === null) {
         if (svgOf(q) || /^[\d.,]+ [+\-×:] [\d.,]+ = ___$/.test(q.row.content)) fail(`${k.key}/c${s}: câu có hình/phép tính nhưng không tính lại được — ${q.row.content}`);

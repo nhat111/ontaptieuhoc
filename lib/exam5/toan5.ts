@@ -17,6 +17,9 @@ import { LOP5, toQuestionRow, type GenQuestionRow } from "../mathGen";
 import { NAMES } from "../mathGen/shared";
 import type { ExamKind } from "../quickExam";
 import type { ExamPaper, PaperGroup, PaperItem, PaperQuestion } from "./paper";
+import { harder, levelSeedPart, type ExamLevel } from "./level";
+import { quyLuatDay, soLienTiep } from "./nangCao";
+import { diverseMcq, khungRng, pickOr, scopeKinds } from "./daDang";
 import {
   boxSvg, circleSvg, fanTriangleCount, fanTrianglesSvg, pieSvg, rectSemicircleSvg, rightTriangleSvg,
   trapezoidSvg, triangleSvg,
@@ -511,6 +514,29 @@ export const quangDuongGio: Generator = (r) => {
     ["chuyển động", "số đo thời gian", "toán có lời văn"]);
 };
 
+/** Tính giá trị biểu thức số thập phân có ngoặc / nhiều phép tính (đáp án tính bằng Dec, không float). */
+export const bieuThucSTP: Generator = (r) => {
+  const form = int(r, 1, 3);
+  let expr: string, v: Dec, sol: string;
+  if (form === 1) {
+    const a = randDec(r, 2, 40, 1), b = randDec(r, 2, 40, 1), c = int(r, 2, 9);
+    const s = add(a, b); v = mul(s, dec(c));
+    expr = `(${fmt(a)} + ${fmt(b)}) × ${c}`;
+    sol = `${expr} = ${fmt(s)} × ${c} = ${fmt(v)}`;
+  } else if (form === 2) {
+    const [a, b, c] = retry(() => { const x = randDec(r, 20, 90, 1), y = randDec(r, 2, 9, 1), z = int(r, 2, 6); return cmp(x, mul(y, dec(z))) > 0 ? [x, y, z] as const : null; });
+    const m = mul(b, dec(c)); v = sub(a, m);
+    expr = `${fmt(a)} - ${fmt(b)} × ${c}`;
+    sol = `${expr} = ${fmt(a)} - ${fmt(m)} = ${fmt(v)}`;
+  } else {
+    const d = int(r, 2, 9), q = randDec(r, 2, 30, 1), b = randDec(r, 2, 30, 1);
+    const a = mul(q, dec(d)); v = add(q, b);
+    expr = `${fmt(a)} : ${d} + ${fmt(b)}`;
+    sol = `${expr} = ${fmt(q)} + ${fmt(b)} = ${fmt(v)}`;
+  }
+  return fill(`${expr} = ___`, fmt(v), `Thực hiện ngoặc, nhân chia trước, cộng trừ sau: ${sol}.`, ["biểu thức", "số thập phân"]);
+};
+
 /* ═════════════ Cấu trúc đề theo kì ═════════════ */
 
 interface Blueprint {
@@ -559,6 +585,44 @@ const BLUEPRINTS: Record<ExamKind, Blueprint> = {
   },
 };
 
+
+/**
+ * Khung riêng của từng seed (lib/exam5/daDang.ts): đổi một số câu trắc nghiệm sang dạng khác của kì hoặc
+ * "Đúng hay sai?", bài 1 – 4 lấy trong các dạng của kì, thêm bài "Tính giá trị biểu thức" ở học kì II.
+ * Cùng số câu và điểm như BLUEPRINTS.
+ */
+function khungDa(kind: ExamKind, seed: string, level: ExamLevel): Blueprint {
+  const bp = BLUEPRINTS[kind];
+  const vr = khungRng(`t5${levelSeedPart(level)}`, kind, seed);
+  const scope = scopeKinds(kind).map((k) => BLUEPRINTS[k]);
+  const bieuThuc = { prompt: "Tính giá trị biểu thức:", parts: [bieuThucSTP, bieuThucSTP, bieuThucSTP, bieuThucSTP] };
+  const bai1Pool = [...scope.map((b) => b.bai1), ...(kind === "giua-hk1" ? [] : [bieuThuc])];
+  return {
+    mcq: diverseMcq(vr, bp.mcq, scope.flatMap((b) => b.mcq)),
+    bai1: pickOr(vr, bp.bai1, bai1Pool, 0.35),
+    bai2: pickOr(vr, bp.bai2, scope.map((b) => b.bai2), 0.5),
+    bai3: pickOr(vr, bp.bai3, scope.map((b) => b.bai3), 0.3),
+    bai4: pickOr(vr, bp.bai4, scope.map((b) => b.bai4), 0.3),
+  };
+}
+
+/**
+ * Mức Nâng cao (lib/exam5/level.ts): cùng cấu trúc và điểm với đề Cơ bản; câu trắc nghiệm, bài tính
+ * lấy câu khó của bộ sinh cũ (`harder`), hai câu trắc nghiệm cuối là quy luật / số liên tiếp, bài 3
+ * chọn trong mọi dạng bài toán của kì (cả loại nhiều bước), bài 4 giữ dạng tính thuận tiện / hình ghép.
+ */
+function advanced(kind: ExamKind, bp: Blueprint): Blueprint {
+  const hk1 = kind === "giua-hk1" || kind === "cuoi-hk1";
+  return {
+    mcq: [...bp.mcq.slice(0, bp.mcq.length - 3).map((g) => harder(g)), quyLuatDay(100, 20), soLienTiep(500, 5000),
+      harder(hk1 ? either(choice(LOP5.nhanSTP), choice(LOP5.chiaSTP), choice(doiDonViHK1)) : either(choice(LOP5.chuyenDong), choice(LOP5.tiSoPhanTram), choice(LOP5.thoiGian)))],
+    bai1: { ...bp.bai1, parts: bp.bai1.parts.map((g) => harder(g)) },
+    bai2: bp.bai2.map((g) => harder(g)),
+    bai3: harder(hk1 ? either(thuaRuong, muaHang, tongTi, hieuTi) : either(gapNhau, quangDuongGio, beNuoc, phanTramBai)),
+    bai4: harder(bp.bai4),
+  };
+}
+
 /** "3/4" → "$\frac{3}{4}$", "2 3/5" → "$2\frac{3}{5}$" để quiz hiện phân số dạng đứng như đề in. */
 export function texFrac(s: string): string {
   return s
@@ -576,9 +640,10 @@ export function prettyRow(row: GenQuestionRow): GenQuestionRow {
   return { ...row, content: texFrac(row.content) };
 }
 
-export function buildToan5(kind: ExamKind, kindLabel: string, seed: string): ExamPaper {
-  const r = mulberry32(seedFrom(`toan5|${kind}|${seed}`));
-  const bp = BLUEPRINTS[kind];
+export function buildToan5(kind: ExamKind, kindLabel: string, seed: string, level: ExamLevel = "co-ban"): ExamPaper {
+  const r = mulberry32(seedFrom(`toan5|${kind}|${levelSeedPart(level)}${seed}`));
+  const base = khungDa(kind, seed, level);
+  const bp = level === "nang-cao" ? advanced(kind, base) : base;
   const seen = new Set<string>();
   // Không có hai câu trùng nội dung trong một đề.
   const make = (g: Generator): GenQuestionRow => {

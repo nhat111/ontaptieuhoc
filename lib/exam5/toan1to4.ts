@@ -25,6 +25,9 @@ import { NAMES } from "../mathGen/shared";
 import type { ExamKind } from "../quickExam";
 import type { ExamPaper, PaperGroup, PaperItem, PaperQuestion, Work } from "./paper";
 import { asChoice, either, only, prettyRow, thuanTienPhanSo, tinhPhanSo } from "./toan5";
+import { diverseMcq, khungRng, pickOr, scopeKinds } from "./daDang";
+import { harder, levelSeedPart, type ExamLevel } from "./level";
+import { demSoThoaMan, haiBuocLop1, quyLuatDay, soLienTiep, tongNhieuHon } from "./nangCao";
 import {
   type FlatShape, type QuadKind,
   angleSvg, barChartSvg, circleSvg, clockFaceSvg, fanTriangleCount, fanTrianglesSvg, flatShapesSvg, fractionSvg,
@@ -829,6 +832,76 @@ const BLUEPRINTS: Record<1 | 2 | 3 | 4, Record<ExamKind, Blueprint>> = {
 };
 
 export type SmallGrade = 1 | 2 | 3 | 4;
+
+/**
+ * Khung riêng của từng seed (lib/exam5/daDang.ts): đổi một số câu trắc nghiệm sang dạng khác của kì hoặc
+ * "Đúng hay sai?", bài 1 – 4 lấy trong các dạng của kì (lớp 3–4 thêm "Tính giá trị biểu thức" ở bài 1).
+ * Số câu và điểm giữ nguyên như BLUEPRINTS.
+ */
+function khungDa(grade: SmallGrade, kind: ExamKind, seed: string, level: ExamLevel): Blueprint {
+  const all = BLUEPRINTS[grade];
+  const bp = all[kind];
+  const vr = khungRng(`t${grade}${levelSeedPart(level)}`, kind, seed);
+  const scope = scopeKinds(kind).map((k) => all[k]);
+  const bieuThuc: GroupBp[] = grade === 3 ? [{ prompt: "Tính giá trị biểu thức:", gens: x4(LOP3.bieuThuc3), work: "lines" }]
+    : grade === 4 ? [{ prompt: "Tính giá trị biểu thức:", gens: x4(bieuThucLon), work: "lines" }] : [];
+  // Cùng số ý như bài 1 / bài 2 của khung gốc: đề in vẫn đủ chỗ và số câu làm trên máy không đổi.
+  const same = (b: GroupBp, ref: GroupBp) => b.gens.length === ref.gens.length;
+  return {
+    mcq: diverseMcq(vr, bp.mcq, scope.flatMap((b) => b.mcq)),
+    bai1: pickOr(vr, bp.bai1, [...scope.map((b) => b.bai1), ...(kind === "giua-hk1" ? [] : bieuThuc)].filter((b) => same(b, bp.bai1)), 0.35),
+    bai2: pickOr(vr, bp.bai2, scope.map((b) => b.bai2).filter((b) => same(b, bp.bai2)), 0.5),
+    bai3: pickOr(vr, bp.bai3, scope.map((b) => b.bai3), 0.3),
+    bai4: pickOr(vr, bp.bai4, scope.map((b) => b.bai4), 0.3),
+  };
+}
+
+/* ═════════════ Mức Nâng cao ═════════════ */
+
+/**
+ * Đề Nâng cao cùng cấu trúc, cùng tổng điểm với đề Cơ bản (lib/exam5/level.ts): các câu trắc nghiệm
+ * và bài tính lấy câu khó của chính bộ sinh cũ (`harder`: số nhớ, hai bước…), hai câu trắc nghiệm
+ * cuối là câu quy luật / đếm số, bài 3 là bài toán nhiều bước, bài 4 là câu tìm số, tính thuận tiện.
+ */
+function advanced(grade: SmallGrade, kind: ExamKind, bp: Blueprint): Blueprint {
+  const hk1 = kind === "giua-hk1" || kind === "cuoi-hk1";
+  const r100 = kind !== "giua-hk1" && kind !== "cuoi-hk1";
+  let mcq: Generator[];
+  // Lớp 3–4 có 8 câu trắc nghiệm: thay 3 câu cuối (lớp 1–2: 2 câu cuối trong 6 câu).
+  let cut = 2;
+  let bai3: Generator;
+  let bai4: Generator;
+  switch (grade) {
+    case 1:
+      mcq = r100 ? [choice(daySo(100, [2, 5, 10])), soSanhPT100] : [choice(daySo(10, [2])), soSanhPT10];
+      bai3 = haiBuocLop1(r100 ? 100 : 10);
+      bai4 = r100 ? lead("Tính: ", tinh3So(100, 10)) : lead("Tính: ", tinh3So(10));
+      break;
+    case 2:
+      mcq = [quyLuatDay(10, 3), kind === "giua-hk1" ? soSanhPT20 : demSoThoaMan];
+      bai3 = hk1 ? either(tongNhieuHon(15, 60), LOP2.nhieuHonItHon) : either(tongNhieuHon(100, 500), loiVan1000, LOP2.nhanChiaLoiVan);
+      bai4 = kind === "giua-hk1" ? timSoCoNho(20) : hk1 ? timSoCoNho(100) : either(bieuThuc2, timSoCoNho(100));
+      break;
+    case 3:
+      cut = 3;
+      mcq = [quyLuatDay(20, 5), soLienTiep(5, 60), harder(either(choice(LOP3.timThanhPhanNhanChia), choice(LOP3.bieuThuc3), choice(LOP3.doiDonVi3)))];
+      bai3 = hk1 ? either(tongNhieuHon(100, 900), LOP3.loiVanHaiBuoc67, LOP3.loiVanGapGiam) : either(tongNhieuHon(1000, 9000), hcnLoiVan, LOP3.tienVN3, LOP3.loiVanHaiBuoc67);
+      bai4 = hk1 ? timSoBiet : either(soLapDuoc(5), timSoBiet);
+      break;
+    default:
+      cut = 3;
+      mcq = [quyLuatDay(50, 9), soLienTiep(100, 900), harder(either(choice(LOP4.timThanhPhan4), choice(tbcSo), choice(LOP4.doiKhoiLuong), choice(LOP4.doiDienTich)))];
+      bai3 = hk1 ? either(LOP4.loiVanCongTru4, tongHieuBai) : kind === "giua-hk2" ? either(LOP4.loiVanNhanChia4, tongHieuBai) : either(phanSoLoiVan, LOP4.loiVanNhanChia4, tongHieuBai);
+      bai4 = kind === "cuoi-hk2" ? either(thuanTienPhanSo, tbcBai) : either(tbcBai, tongHieuBai);
+  }
+  return {
+    mcq: [...bp.mcq.slice(0, bp.mcq.length - cut).map((g) => harder(g)), ...mcq],
+    bai1: { ...bp.bai1, gens: bp.bai1.gens.map((g) => harder(g)) },
+    bai2: { ...bp.bai2, gens: bp.bai2.gens.map((g) => harder(g)) },
+    bai3: { ...bp.bai3, gen: harder(bai3) },
+    bai4: harder(bai4),
+  };
+}
 export const isSmallGrade = (g: number): g is SmallGrade => g === 1 || g === 2 || g === 3 || g === 4;
 
 /** Thời gian làm bài: lớp 1–2 35 phút, lớp 3–4 40 phút (như đề lớp 5). */
@@ -840,9 +913,10 @@ export function toanCount(grade: SmallGrade, kind: ExamKind): number {
   return bp.mcq.length + bp.bai1.gens.length + bp.bai2.gens.length + 2;
 }
 
-export function buildToan1to4(grade: SmallGrade, kind: ExamKind, kindLabel: string, seed: string): ExamPaper {
-  const r = mulberry32(seedFrom(`toan${grade}|${kind}|${seed}`));
-  const bp = BLUEPRINTS[grade][kind];
+export function buildToan1to4(grade: SmallGrade, kind: ExamKind, kindLabel: string, seed: string, level: ExamLevel = "co-ban"): ExamPaper {
+  const r = mulberry32(seedFrom(`toan${grade}|${kind}|${levelSeedPart(level)}${seed}`));
+  const base = khungDa(grade, kind, seed, level);
+  const bp = level === "nang-cao" ? advanced(grade, kind, base) : base;
   const seen = new Set<string>();
   // Không có hai câu trùng nội dung trong một đề.
   const make = (g: Generator): GenQuestionRow => {
