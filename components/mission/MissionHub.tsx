@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { BookX, Check, ChevronRight, Flame, Lock, Play, RotateCcw, Sparkles, Star } from "lucide-react";
+import { BarChart3, BookX, Check, ChevronRight, Flame, Lock, Play, RotateCcw, Sparkles, Star } from "lucide-react";
 import { gradeTheme } from "@/lib/gradeTheme";
 import { lessonState, type LessonProgressMap } from "@/lib/lessonProgress";
 import {
@@ -109,6 +109,17 @@ export default function MissionHub({ lists }: { lists: Record<number, MissionBai
           <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden />
         </Link>
       )}
+
+      <Link href="/bao-cao-hoc-tap" className="flex items-center gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-soft hover:border-primary-200">
+        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-2xl bg-primary-50 text-primary-600" aria-hidden>
+          <BarChart3 className="h-6 w-6" />
+        </span>
+        <span className="flex-1">
+          <span className="block font-extrabold text-slate-900">Báo cáo học tập của bé</span>
+          <span className="block text-sm text-slate-500">Xem đã xong bao nhiêu bài, bài nào nên làm tiếp hoặc ôn lại.</span>
+        </span>
+        <ChevronRight className="h-5 w-5 text-slate-400" aria-hidden />
+      </Link>
 
       <Album stars={stars} gameStars={gameStars} best={best} />
     </div>

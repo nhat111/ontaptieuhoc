@@ -70,6 +70,9 @@ _Last synced with codebase: Oct 2026 (sau PR #105 + lời giải lớp 2–4)_
   - #104: bài toán có lời văn lớp 5 trình bày đủ "Bài giải" (`baiGiai()` trong `lib/mathGen/core.ts`, 12 dạng `lv*` mới trong `KNTT5`).
   - Lời giải lớp 2–4 theo mẫu "Bài giải": mọi dạng lời văn trong `lop{2,3,4}.ts`, `kntt/lop{2,3,4}.ts`, `exam5/toan1to4.ts` (đã kiểm: câu hỏi, đáp án và trạng thái `r()` giống hệt master trên mọi generator, đề in lớp 1–5 và bài sách lớp 1–5; file SQL chỉ đổi lời giải).
 
+## Đã làm thêm (Dec 2026)
+- `/bao-cao-hoc-tap`: báo cáo học tập của bé từ tiến độ trên máy (xong / đang dở / nên làm tiếp / nên ôn lại, theo lớp, môn, chủ đề; in được). Chi tiết ở `CLAUDE.md`.
+
 ## Việc tiếp theo (ưu tiên từ trên xuống)
 
 1. **Tiếng Việt theo chủ điểm lớp 1** (lớp 2 xong: `lib/tvGuide/lop2.ts`). Lớp 1 khác hẳn: tập 1 là bài âm, vần, không có Luyện từ và câu hay viết đoạn, nên kiểu `TvBai` (bắt buộc `viet`, Luyện từ và câu theo bài chẵn/lẻ) không vừa; cần quyết định có làm không, hay chỉ làm tập 2 (8 chủ đề).
