@@ -11,6 +11,7 @@ import { buildPaperHtml, schoolYearOf } from "@/lib/exam5/print";
 import { htmlToDocx } from "@/lib/docx";
 import { gradeTheme } from "@/lib/gradeTheme";
 import { track } from "@/lib/usage";
+import { THCS_MIN_POOL, isThcsGrade, thcsExamCount, thcsExamId, thcsMinutes, thcsTitle } from "@/lib/thcsExam";
 import MathText from "@/components/MathText";
 import PdfPreview from "@/components/PdfPreview";
 
@@ -26,9 +27,11 @@ interface Props {
   initialGrade: number;
   initialKind: ExamKind;
   initialSubject: string;
+  /** Số câu trong các đề đã nhập của lớp 6–9, khoá `lớp|môn` (THCS rút đề từ kho này). */
+  thcsPool?: Record<string, number>;
 }
 
-export default function QuickExamClient({ initialGrade, initialKind, initialSubject }: Props) {
+export default function QuickExamClient({ initialGrade, initialKind, initialSubject, thcsPool = {} }: Props) {
   const [grade, setGrade] = useState(initialGrade);
   const [kind, setKind] = useState<ExamKind>(initialKind);
   const [subject, setSubject] = useState(initialSubject);
@@ -41,6 +44,10 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
   const paper = useMemo(() => (spec && seed ? spec.paper(seed) : null), [spec, seed]);
   const rows = useMemo(() => (paper ? paperRows(paper) : []), [paper]);
   const theme = gradeTheme(grade);
+  const thcs = isThcsGrade(grade);
+  const poolSize = (g: number, s: string) => thcsPool[`${g}|${s}`] ?? 0;
+  const thcsReady = thcs && poolSize(grade, subject) >= THCS_MIN_POOL;
+  const thcsCount = thcsExamCount(poolSize(grade, subject));
 
   // Đổi lựa chọn nào cũng bỏ đề cũ — tránh in nhầm đề lớp khác với tiêu đề lớp mới.
   function pickGrade(g: number) {
@@ -102,20 +109,22 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
           </div>
         </Step>
 
-        <Step n={2} title="Chọn loại đề">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {EXAM_KINDS.map((k) => (
-              <button key={k.key} onClick={() => pickKind(k.key)} aria-pressed={k.key === kind} className={`${chip(k.key === kind)} py-2.5`}>
-                {k.label}
-              </button>
-            ))}
-          </div>
-        </Step>
+        {!thcs && (
+          <Step n={2} title="Chọn loại đề">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {EXAM_KINDS.map((k) => (
+                <button key={k.key} onClick={() => pickKind(k.key)} aria-pressed={k.key === kind} className={`${chip(k.key === kind)} py-2.5`}>
+                  {k.label}
+                </button>
+              ))}
+            </div>
+          </Step>
+        )}
 
-        <Step n={3} title="Chọn môn">
+        <Step n={thcs ? 2 : 3} title="Chọn môn">
           <div className="flex flex-wrap gap-2">
             {getSubjects(grade).map((s) => {
-              const ready = hasQuickExam(grade, s);
+              const ready = thcs ? poolSize(grade, s) >= THCS_MIN_POOL : hasQuickExam(grade, s);
               return (
                 <button key={s} onClick={() => pickSubject(s)} aria-pressed={s === subject} className={chip(s === subject)}>
                   {s}
@@ -126,7 +135,43 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
           </div>
         </Step>
 
-        {spec ? (
+        {thcsReady ? (
+          <>
+            <div className={`rounded-2xl border ${theme.border} ${theme.soft} p-4`}>
+              <p className="font-extrabold text-slate-900">{thcsTitle(grade, subject)}</p>
+              <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
+                <span className="inline-flex items-center gap-1"><ListChecks className="h-4 w-4" aria-hidden />{thcsCount} câu</span>
+                <span className="inline-flex items-center gap-1"><Clock className="h-4 w-4" aria-hidden />{thcsMinutes(thcsCount)} phút</span>
+              </p>
+              <p className="mt-2 text-sm text-slate-700">
+                Máy chọn ngẫu nhiên {thcsCount} câu từ các đề {subject} lớp {grade} đã soạn sẵn, rải đều giữa các đề.
+              </p>
+            </div>
+            <button onClick={() => { setSeed(newSeed()); track("quick_exam_create", { grade, detail: `${subject} · THCS` }); }}
+              className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl px-6 text-base font-extrabold transition-all active:translate-y-0.5 ${
+                seed
+                  ? "border-2 border-slate-200 bg-white text-slate-700 hover:border-primary-300"
+                  : "border-b-4 border-primary-800 bg-primary-600 text-white shadow-pop hover:bg-primary-700 active:border-b-2"
+              }`}>
+              {seed ? <RefreshCw className="h-5 w-5" aria-hidden /> : <Sparkles className="h-5 w-5" aria-hidden />}
+              {seed ? "Đổi đề khác" : "Tạo đề"}
+            </button>
+            {seed && (
+              <div className="space-y-3 border-t border-slate-100 pt-5">
+                <p className="text-sm font-bold text-success-700">Đã tạo xong đề {thcsCount} câu.</p>
+                <Link href={`/quiz?de=${thcsExamId(grade, subject)}&seed=${seed}`}
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border-b-4 border-primary-800 bg-primary-600 px-6 text-sm font-extrabold text-white shadow-pop transition-all hover:bg-primary-700 active:translate-y-0.5 active:border-b-2">
+                  <MonitorPlay className="h-4 w-4" aria-hidden />
+                  Làm bài trên máy
+                </Link>
+                <p className="text-xs leading-relaxed text-slate-500">Muốn in ra giấy: mở đề rồi bấm PDF hoặc Word ở màn hình đầu của bài.</p>
+              </div>
+            )}
+            <p className="text-xs leading-relaxed text-slate-500">
+              Câu hỏi lấy từ đề do thầy cô soạn nên cách ra đề có thể khác đề của trường. Đề đổi nếu kho câu được bổ sung sau này.
+            </p>
+          </>
+        ) : spec ? (
           <>
             <div className={`rounded-2xl border ${theme.border} ${theme.soft} p-4`}>
               <p className="font-extrabold text-slate-900">{spec.title}</p>
@@ -224,7 +269,9 @@ export default function QuickExamClient({ initialGrade, initialKind, initialSubj
             <BookOpen className="mx-auto mb-2 h-6 w-6 text-slate-400" aria-hidden />
             <p className="font-bold text-slate-700">Môn {subject} lớp {grade} chưa có đề tạo tự động</p>
             <p className="mt-1 text-sm text-slate-500">
-              Hiện máy tạo được đề Toán lớp 1–5, Tiếng Việt lớp 1–5 và Tiếng Anh lớp 3–5. Bạn có thể xem các đề {subject} lớp {grade} đã soạn sẵn.
+              {thcs
+                ? `Lớp 6–9 tạo đề từ các đề đã soạn sẵn, môn này chưa đủ ${THCS_MIN_POOL} câu.`
+                : "Hiện máy tạo được đề Toán lớp 1–5, Tiếng Việt lớp 1–5 và Tiếng Anh lớp 3–5."} Bạn có thể xem các đề {subject} lớp {grade} đã soạn sẵn.
             </p>
             <Link
               href={`/lop/${grade}?subject=${encodeURIComponent(subject)}&view=exam`}

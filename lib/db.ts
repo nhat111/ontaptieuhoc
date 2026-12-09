@@ -378,6 +378,42 @@ export async function getChaptersWithLessons(
 
 // ---- Server-side quiz functions (for server components) ----
 
+/** Một dòng `questions` của DB → câu hỏi của trang quiz (đọc `explanation` JSON: ảnh, lời giải, giọng đọc). */
+function mapQuestionRow(q: any): QuizQuestion {
+  let images: { url: string; position: 'before' | 'after' }[] = []
+  let imageUrl: string | undefined
+  let explanation: string | undefined
+  let audioUrl: string | undefined
+  try {
+    const exp = typeof q.explanation === 'string' ? JSON.parse(q.explanation) : q.explanation
+    if (Array.isArray(exp?.images)) {
+      images = exp.images
+        .filter((img: any) => img && typeof img.url === 'string' && img.url)
+        .map((img: any) => ({
+          url: img.url as string,
+          position: img.position === 'before' ? 'before' : 'after',
+        }))
+    } else if (exp?.imageUrl) {
+      images = [{ url: exp.imageUrl, position: 'after' }]
+    }
+    if (exp?.imageUrl) imageUrl = exp.imageUrl
+    else if (images[0]?.url) imageUrl = images[0].url
+    if (typeof exp?.solution === 'string' && exp.solution.trim()) explanation = exp.solution
+    if (typeof exp?.audioUrl === 'string' && exp.audioUrl.trim()) audioUrl = exp.audioUrl
+  } catch {}
+  return {
+    id: q.id,
+    type: ((q.type as QType | null) ?? 'mcq') as QType,
+    question: q.content,
+    options: (q.options ?? []) as string[],
+    correctAnswer: q.correct_answer,
+    images,
+    imageUrl,
+    explanation,
+    audioUrl,
+  }
+}
+
 // `cache` de-dupes these two per request: /quiz calls each of them twice, once
 // from generateMetadata and once from the page body.
 export const getQuestionsFromDB = cache(async function getQuestionsFromDB(
@@ -390,40 +426,7 @@ export const getQuestionsFromDB = cache(async function getQuestionsFromDB(
       .eq('lesson_id', lessonId)
       .order('order_index')
 
-    return (data ?? []).map((q: any) => {
-      let images: { url: string; position: 'before' | 'after' }[] = []
-      let imageUrl: string | undefined
-      let explanation: string | undefined
-      let audioUrl: string | undefined
-      try {
-        const exp = typeof q.explanation === 'string' ? JSON.parse(q.explanation) : q.explanation
-        if (Array.isArray(exp?.images)) {
-          images = exp.images
-            .filter((img: any) => img && typeof img.url === 'string' && img.url)
-            .map((img: any) => ({
-              url: img.url as string,
-              position: img.position === 'before' ? 'before' : 'after',
-            }))
-        } else if (exp?.imageUrl) {
-          images = [{ url: exp.imageUrl, position: 'after' }]
-        }
-        if (exp?.imageUrl) imageUrl = exp.imageUrl
-        else if (images[0]?.url) imageUrl = images[0].url
-        if (typeof exp?.solution === 'string' && exp.solution.trim()) explanation = exp.solution
-        if (typeof exp?.audioUrl === 'string' && exp.audioUrl.trim()) audioUrl = exp.audioUrl
-      } catch {}
-      return {
-        id: q.id,
-        type: ((q.type as QType | null) ?? 'mcq') as QType,
-        question: q.content,
-        options: (q.options ?? []) as string[],
-        correctAnswer: q.correct_answer,
-        images,
-        imageUrl,
-        explanation,
-        audioUrl,
-      }
-    })
+    return (data ?? []).map(mapQuestionRow)
   } catch {
     return []
   }
@@ -496,6 +499,36 @@ export async function getAllExams(): Promise<ExamListItem[]> {
     return []
   }
 }
+
+// ---- Tạo đề nhanh THCS: kho câu từ các đề đã nhập ----
+
+/** Số câu có trong các đề kiểm tra đã nhập của lớp 6–9, theo khoá `lớp|môn` (cho trang /tao-de). */
+export async function getThcsPoolSizes(): Promise<Record<string, number>> {
+  const out: Record<string, number> = {}
+  for (const e of await getAllExams()) {
+    if (e.grade < 6 || !e.subjectName) continue
+    const k = `${e.grade}|${e.subjectName}`
+    out[k] = (out[k] ?? 0) + e.questionCount
+  }
+  return out
+}
+
+/** Mọi câu của các đề kiểm tra đã nhập cho (lớp, môn) — kèm id bài để rải đều khi rút đề. */
+export const getThcsPool = cache(async function getThcsPool(grade: number, subject: string) {
+  try {
+    const { data } = await getSupabaseServer()
+      .from('lessons')
+      .select('id, questions(id, content, options, correct_answer, type, explanation), chapters!inner(subjects!inner(grade, name))')
+      .eq('type', 'exam')
+      .eq('chapters.subjects.grade', grade)
+      .eq('chapters.subjects.name', subject)
+    return ((data ?? []) as any[]).flatMap((l) =>
+      ((l.questions ?? []) as any[]).map((q) => ({ ...mapQuestionRow(q), lessonId: l.id as number }))
+    )
+  } catch {
+    return []
+  }
+})
 
 // ---- Trang chủ: số liệu thật ----
 

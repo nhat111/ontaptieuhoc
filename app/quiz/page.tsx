@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import QuizClient from "@/components/quiz/QuizClient";
-import { getQuestionsFromDB, getLessonMetaFromDB } from "@/lib/db";
+import { getQuestionsFromDB, getLessonMetaFromDB, getThcsPool } from "@/lib/db";
 import { cleanSeed, quickExamById, quickExamHref, rowToQuestion } from "@/lib/quickExam";
 import { paperRows } from "@/lib/exam5/paper";
 import { passageAudio } from "@/lib/exam5/tiengAnh";
 import type { Reading } from "@/lib/quizData";
+import { THCS_MIN_POOL, cleanPool, parseThcsId, pickThcsQuestions, thcsExamCount, thcsMinutes, thcsTitle } from "@/lib/thcsExam";
+import Link from "next/link";
 
 interface Props {
   searchParams: Promise<{ lessonId?: string; de?: string; seed?: string }>;
@@ -18,8 +20,17 @@ function quickExamOf(sp: { de?: string; seed?: string }) {
   return spec && seed ? { spec, seed } : null;
 }
 
+/** `?de=thcs-7-toan&seed=abc` — đề THCS rút từ kho đề đã nhập (lib/thcsExam.ts). */
+function thcsExamOf(sp: { de?: string; seed?: string }) {
+  const id = parseThcsId(sp.de);
+  const seed = cleanSeed(sp.seed);
+  return id && seed ? { ...id, seed, href: `/quiz?de=${sp.de}&seed=${encodeURIComponent(seed)}` } : null;
+}
+
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const sp = await searchParams;
+  const thcs = thcsExamOf(sp);
+  if (thcs) return { title: thcsTitle(thcs.grade, thcs.subject), robots: { index: false, follow: true } };
   const quick = quickExamOf(sp);
   // Mỗi seed là một đề khác nhau, vô số URL — không cho vào chỉ mục.
   if (quick) return { title: quick.spec.title, robots: { index: false, follow: true } };
@@ -63,6 +74,35 @@ function withAudio(p: Reading | undefined): Reading | undefined {
 
 export default async function QuizPage({ searchParams }: Props) {
   const sp = await searchParams;
+  const thcs = thcsExamOf(sp);
+  if (thcs) {
+    const pool = cleanPool(await getThcsPool(thcs.grade, thcs.subject));
+    if (pool.length < THCS_MIN_POOL) {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-gray-50 px-4 text-center">
+          <p className="text-lg font-bold text-slate-800">Chưa đủ câu hỏi để tạo đề {thcs.subject} lớp {thcs.grade}</p>
+          <p className="max-w-md text-sm text-slate-500">Kho đề đã soạn của môn này còn ít. Bạn có thể xem các đề có sẵn.</p>
+          <Link href={`/lop/${thcs.grade}?subject=${encodeURIComponent(thcs.subject)}&view=exam`} className="rounded-xl border-2 border-primary-200 bg-white px-4 py-2 text-sm font-bold text-primary-700 hover:bg-primary-50">
+            Xem đề {thcs.subject} lớp {thcs.grade}
+          </Link>
+        </div>
+      );
+    }
+    const questions = pickThcsQuestions(pool, thcs.seed, thcsExamCount(pool.length));
+    return (
+      <Suspense fallback={null}>
+        <QuizClient
+          initialQuestions={questions}
+          initialLesson={{
+            id: 0, title: thcsTitle(thcs.grade, thcs.subject), grade: thcs.grade, subjectName: thcs.subject,
+            durationMinutes: thcsMinutes(questions.length),
+          }}
+          quickExamHref={thcs.href}
+          shareHref={thcs.href}
+        />
+      </Suspense>
+    );
+  }
   const quick = quickExamOf(sp);
   const lessonId = Number(sp.lessonId ?? "1");
 

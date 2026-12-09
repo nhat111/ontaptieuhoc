@@ -4,6 +4,7 @@ import Header from "@/components/Header";
 import QuickExamClient from "@/components/quickExam/QuickExamClient";
 import { GRADES, isGrade, resolveSubject } from "@/lib/subjects";
 import { isExamKind, type ExamKind } from "@/lib/quickExam";
+import { getThcsPoolSizes } from "@/lib/db";
 
 const TITLE = "Tạo đề kiểm tra giữa kì, cuối kì nhanh";
 const DESCRIPTION =
@@ -16,13 +17,16 @@ export const metadata: Metadata = {
   openGraph: { title: TITLE, description: DESCRIPTION, url: "/tao-de" },
 };
 
+// Số câu trong kho đề THCS đổi chậm; cache 5 phút như trang chủ.
+export const revalidate = 300;
+
 interface Props {
   searchParams: Promise<{ lop?: string; loai?: string; mon?: string }>;
 }
 
 export default async function QuickExamPage({ searchParams }: Props) {
   // ?lop=&loai=&mon= chỉ để mở sẵn lựa chọn (link từ trang lớp, trang kết quả).
-  const sp = await searchParams;
+  const [sp, thcsPool] = await Promise.all([searchParams, getThcsPoolSizes()]);
   const grade = isGrade(Number(sp.lop)) ? Number(sp.lop) : GRADES[0];
   const kind: ExamKind = isExamKind(sp.loai) ? sp.loai : "giua-hk1";
   const subject = resolveSubject(grade, sp.mon) ?? "Toán";
@@ -41,7 +45,7 @@ export default async function QuickExamPage({ searchParams }: Props) {
           </p>
         </div>
       </section>
-      <QuickExamClient initialGrade={grade} initialKind={kind} initialSubject={subject} />
+      <QuickExamClient initialGrade={grade} initialKind={kind} initialSubject={subject} thcsPool={thcsPool} />
     </div>
   );
 }
