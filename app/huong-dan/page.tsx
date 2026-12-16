@@ -132,9 +132,9 @@ const STEPS: GuideStep[] = [
     id: "nhiem-vu",
     title: "Nhiệm vụ mỗi ngày và album sticker",
     points: [
-      <>Vào <b>Nhiệm vụ</b> trên thanh menu, chọn lớp của con (1–5) một lần, web sẽ nhớ. Mỗi ngày có một nhiệm vụ 5 câu Toán: 3 câu bài con đang học, 2 câu ôn bài trước, có nút <b>Kiểm tra</b> từng câu.</>,
-      <>Bài được chọn theo bài Toán theo sách con làm gần nhất trên máy; chưa làm bài nào thì ước theo tuần học trong năm. Con đang học bài khác thì chọn lại ở ô ngay dưới nhiệm vụ.</>,
-      <>Làm mỗi ngày để giữ chuỗi 🔥 ngày liên tục. Sao từ trò chơi và từ bài làm (mỗi bài 1–3 sao theo điểm tốt nhất) mở dần các sticker trong <b>Album sticker</b>; có sticker chỉ mở khi làm nhiệm vụ nhiều ngày liền. Sticker đã mở thì giữ mãi.</>,
+      <>Vào <b>Nhiệm vụ</b> trên thanh menu, chọn lớp của con (1–5) một lần, web sẽ nhớ. Mỗi ngày có một nhiệm vụ 5 câu Toán: 3 câu bài con đang học, 2 câu ôn bài trước, có nút <b>Kiểm tra</b> từng câu. Lớp 1 và lớp 2 có thêm nhiệm vụ 5 câu Tiếng Việt theo bài sách (bấm <b>Làm nhiệm vụ Tiếng Việt</b>).</>,
+      <>Bài được chọn theo bài sách (Toán hay Tiếng Việt) con làm gần nhất trên máy; chưa làm bài nào thì ước theo tuần học trong năm. Con đang học bài khác thì chọn lại ở ô ngay dưới nhiệm vụ.</>,
+      <>Làm mỗi ngày (môn nào cũng được) để giữ chuỗi 🔥 ngày liên tục. Sao từ trò chơi và từ bài làm (mỗi bài 1–3 sao theo điểm tốt nhất) mở dần các sticker trong <b>Album sticker</b>; có sticker chỉ mở khi làm nhiệm vụ nhiều ngày liền. Sticker đã mở thì giữ mãi.</>,
     ],
     tip: "Chuỗi ngày, sao và album lưu trên máy (trình duyệt) này. Đổi máy hoặc xoá dữ liệu trình duyệt thì bắt đầu lại.",
     cta: { href: "/nhiem-vu", label: "Làm nhiệm vụ hôm nay" },

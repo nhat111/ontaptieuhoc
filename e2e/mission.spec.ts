@@ -14,7 +14,9 @@ async function submit(page: import("@playwright/test").Page) {
 test("nhiệm vụ: chọn lớp, làm đúng hết 5 câu → chuỗi 1 ngày và mở sticker", async ({ page }) => {
   await page.goto("/nhiem-vu");
   await page.getByRole("group", { name: "Con học lớp mấy?" }).getByRole("button", { name: "3", exact: true }).click();
-  const go = page.getByRole("link", { name: /Làm nhiệm vụ$/ });
+  const go = page.getByRole("link", { name: /Làm nhiệm vụ Toán$/ });
+  // Lớp 3 chưa có sách Tiếng Việt theo bài: chỉ có nhiệm vụ Toán.
+  await expect(page.getByRole("link", { name: /Làm nhiệm vụ Tiếng Việt$/ })).toHaveCount(0);
   const href = (await go.getAttribute("href"))!;
   const url = new URL(href, "http://x");
   const x = buildMissionRows(3, Number(url.searchParams.get("bai")), url.searchParams.get("ngay")!)!;
@@ -41,6 +43,30 @@ test("nhiệm vụ: chọn lớp, làm đúng hết 5 câu → chuỗi 1 ngày v
   // 5/5 = 3 sao → mở "Ngôi sao" (1 sao) và "Ông mặt trời" (3 sao).
   await expect(page.getByText("2/20", { exact: true })).toBeVisible();
   await expect(page.getByText("Ông mặt trời")).toBeVisible();
+});
+
+test("nhiệm vụ Tiếng Việt lớp 2: link riêng, đúng bộ câu, cùng tính vào chuỗi ngày", async ({ page }) => {
+  await page.goto("/nhiem-vu");
+  await page.getByRole("group", { name: "Con học lớp mấy?" }).getByRole("button", { name: "2", exact: true }).click();
+  await expect(page.getByRole("link", { name: /Làm nhiệm vụ Toán$/ })).toBeVisible();
+  const go = page.getByRole("link", { name: /Làm nhiệm vụ Tiếng Việt$/ });
+  const url = new URL((await go.getAttribute("href"))!, "http://x");
+  expect(url.searchParams.get("mon")).toBe("tieng-viet");
+  const x = buildMissionRows(2, Number(url.searchParams.get("bai")), url.searchParams.get("ngay")!, "tieng-viet")!;
+  expect(x.rows).toHaveLength(5);
+
+  await go.click();
+  await page.getByRole("button", { name: /Bắt đầu làm bài/ }).click();
+  for (const [i, r] of x.rows.entries()) {
+    const text = r.correct_answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await page.locator(`#question-${i}`).getByRole("radio", { name: new RegExp(`^[A-F] ${text}$`) }).click();
+  }
+  await submit(page);
+  await expect(page.getByText("5/5", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Xong nhiệm vụ! Chuỗi 1 ngày liên tục/)).toBeVisible();
+  await page.getByRole("link", { name: "Xem album" }).click();
+  await expect(page.getByText(/Xong hôm nay/)).toHaveCount(1); // chỉ Tiếng Việt, Toán chưa làm
+  await expect(page.getByRole("link", { name: /Làm nhiệm vụ Toán$/ })).toBeVisible();
 });
 
 test("thách bạn: link mở đúng bộ câu, có lời thách, nộp xong so điểm và gửi lại lời thách", async ({ page, context }) => {
