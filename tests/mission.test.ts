@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  addDays, bestStreak, currentStreak, isDay, lessonStars, missionDays, missionKey, nextStarSticker, pickBai, schoolYearFraction,
+  addDays, bestStreak, currentStreak, isDay, lessonStars, missionDays, missionHref, missionKey, nextStarSticker, parseMissionSubject, pickBai, schoolYearFraction,
   starsFor, STICKERS, stickerUnlocked, vnDate, type MissionBai,
 } from "../lib/mission";
 import type { LessonProgressMap } from "../lib/lessonProgress";
@@ -63,4 +63,21 @@ test("sticker: mốc tăng dần, mở theo sao hoặc theo chuỗi dài nhất,
   assert.ok(!stickerUnlocked(rocket, 999, 6));
   assert.deepEqual(nextStarSticker(0), { sticker: STICKERS[0], missing: 1 });
   assert.equal(nextStarSticker(10_000), null);
+});
+
+test("môn Tiếng Việt: khoá và link riêng, Toán giữ như cũ; một ngày làm hai môn vẫn là một ngày", () => {
+  assert.equal(missionKey(2, "2026-10-27"), "nv-2-2026-10-27");
+  assert.equal(missionKey(2, "2026-10-27", "tieng-viet"), "nv-tv-2-2026-10-27");
+  assert.equal(missionHref(2, 7, "2026-10-27"), "/nhiem-vu/lop-2?bai=7&ngay=2026-10-27");
+  assert.equal(missionHref(2, 7, "2026-10-27", "tieng-viet"), "/nhiem-vu/lop-2?bai=7&ngay=2026-10-27&mon=tieng-viet");
+  assert.equal(parseMissionSubject("tieng-viet"), "tieng-viet");
+  assert.equal(parseMissionSubject("lich-su"), "toan");
+  assert.equal(parseMissionSubject(undefined), "toan");
+  const days = missionDays({
+    [missionKey(2, "2026-10-26", "tieng-viet")]: rec(80),
+    [missionKey(2, "2026-10-27")]: rec(80),
+    [missionKey(2, "2026-10-27", "tieng-viet")]: rec(40),
+  });
+  assert.deepEqual([...days].sort(), ["2026-10-26", "2026-10-27"]);
+  assert.equal(currentStreak(days, "2026-10-27"), 2);
 });

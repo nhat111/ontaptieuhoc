@@ -5,7 +5,7 @@ import { gradeTheme } from "@/lib/gradeTheme";
 import { lessonState, type LessonProgressMap } from "@/lib/lessonProgress";
 import {
   addDays, bestStreak, currentStreak, dayLabel, lessonStars, missionDays, missionHref, missionKey, MISSION_GRADES, MISSION_SIZE,
-  nextStarSticker, pickBai, STICKERS, stickerUnlocked, type MissionBai,
+  missionSubjectName, MISSION_SUBJECTS, nextStarSticker, pickBai, STICKERS, stickerUnlocked, type MissionBai, type MissionSubject,
 } from "@/lib/mission";
 import { STICKER_ART } from "@/lib/stickerArt";
 import { track } from "@/lib/usage";
@@ -14,7 +14,10 @@ import { useWrongBook } from "@/components/wrongBook/hooks";
 
 const THU = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
-export default function MissionHub({ lists }: { lists: Record<number, MissionBai[]> }) {
+/** Khoá bài do bố mẹ chọn trong prefs.bai: Toán giữ khoá cũ là số lớp. */
+const prefKey = (grade: number, subject: MissionSubject) => (subject === "toan" ? String(grade) : `tv-${grade}`);
+
+export default function MissionHub({ lists }: { lists: Record<MissionSubject, Record<number, MissionBai[]>> }) {
   const today = useToday();
   const progress = useProgress();
   const gameStars = useGameStars();
@@ -28,7 +31,7 @@ export default function MissionHub({ lists }: { lists: Record<number, MissionBai
   const streak = currentStreak(days, today);
   const best = bestStreak(days);
   const stars = gameStars + lessonStars(progress);
-  const grade = prefs.grade && lists[prefs.grade]?.length ? prefs.grade : null;
+  const grade = prefs.grade && lists.toan[prefs.grade]?.length ? prefs.grade : null;
 
   return (
     <div className="space-y-6">
@@ -92,8 +95,12 @@ export default function MissionHub({ lists }: { lists: Record<number, MissionBai
             );
           })}
         </div>
-        {grade ? <TodayMission grade={grade} list={lists[grade]} today={today} progress={progress} prefs={prefs} /> : (
-          <p className="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Chọn lớp của con để nhận nhiệm vụ: mỗi ngày {MISSION_SIZE} câu Toán theo đúng bài sách Kết nối tri thức con đang học.</p>
+        {grade ? (
+          MISSION_SUBJECTS.filter(({ slug }) => lists[slug][grade]?.length).map(({ slug }) => (
+            <TodayMission key={slug} grade={grade} subject={slug} list={lists[slug][grade]} today={today} progress={progress} prefs={prefs} />
+          ))
+        ) : (
+          <p className="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">Chọn lớp của con để nhận nhiệm vụ: mỗi ngày {MISSION_SIZE} câu Toán (lớp 1–2 thêm {MISSION_SIZE} câu Tiếng Việt) theo đúng bài sách Kết nối tri thức con đang học.</p>
         )}
       </section>
 
@@ -126,20 +133,23 @@ export default function MissionHub({ lists }: { lists: Record<number, MissionBai
   );
 }
 
-function TodayMission({ grade, list, today, progress, prefs }: {
-  grade: number; list: MissionBai[]; today: string; progress: LessonProgressMap; prefs: MissionPrefs;
+function TodayMission({ grade, subject, list, today, progress, prefs }: {
+  grade: number; subject: MissionSubject; list: MissionBai[]; today: string; progress: LessonProgressMap; prefs: MissionPrefs;
 }) {
-    const picked = list.find((b) => b.so === prefs.bai[grade]);
+    const pk = prefKey(grade, subject);
+    const picked = list.find((b) => b.so === prefs.bai[pk]);
     const auto = pickBai(list, progress, today)!;
     const bai = picked ?? auto.bai;
-    const rec = progress[missionKey(grade, today)];
+    const rec = progress[missionKey(grade, today, subject)];
     const done = !!rec && rec.attempts > 0;
-    const href = missionHref(grade, bai.so, today);
+    const href = missionHref(grade, bai.so, today, subject);
+    const name = missionSubjectName(subject);
+    const detail = subject === "toan" ? bai.label : `${name} ${bai.label}`;
 
     return (
       <div className="mt-4 space-y-3">
         <div className={`rounded-2xl border-2 p-4 ${done ? "border-emerald-200 bg-emerald-50" : "border-primary-100 bg-primary-50/50"}`}>
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Toán {grade} · {bai.label}</p>
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">{name} {grade} · {bai.label}</p>
           <p className="mt-0.5 text-lg font-extrabold text-slate-900">{bai.ten}</p>
           <p className="mt-1 text-sm text-slate-600">
             {MISSION_SIZE} câu: 3 câu bài này, 2 câu ôn bài trước. Có nút Kiểm tra từng câu.
@@ -149,26 +159,26 @@ function TodayMission({ grade, list, today, progress, prefs }: {
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-bold text-emerald-700">
                 <Check className="h-4 w-4" aria-hidden /> Xong hôm nay · tốt nhất {Math.round((rec.best * MISSION_SIZE) / 100)}/{MISSION_SIZE}
               </span>
-              <Link href={href} onClick={() => track("mission_start", { grade, detail: "làm lại" })}
+              <Link href={href} onClick={() => track("mission_start", { grade, detail: subject === "toan" ? "làm lại" : `${name} làm lại` })}
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:border-slate-300">
                 <RotateCcw className="h-4 w-4" aria-hidden /> Làm lại
               </Link>
             </div>
           ) : (
-            <Link href={href} onClick={() => track("mission_start", { grade, detail: bai.label })}
+            <Link href={href} onClick={() => track("mission_start", { grade, detail })}
               className="mt-3 inline-flex min-h-12 items-center gap-2 rounded-2xl border-b-4 border-primary-800 bg-primary-600 px-6 text-base font-extrabold text-white shadow-pop hover:bg-primary-700 active:translate-y-0.5 active:border-b-2">
-              <Play className="h-5 w-5 fill-current" aria-hidden /> Làm nhiệm vụ
+              <Play className="h-5 w-5 fill-current" aria-hidden /> Làm nhiệm vụ {name}
             </Link>
           )}
         </div>
         <label className="block text-sm text-slate-600">
           <span className="mb-1 block">
             {picked ? "Bài do bố mẹ chọn." : auto.from === "progress" ? "Theo bài con làm gần nhất trên máy." : "Ước theo tuần học trong năm."}
-            {" "}Con đang học bài khác? Chọn lại:
+            {" "}Con đang học bài {name} khác? Chọn lại:
           </span>
           <select
             value={picked ? String(picked.so) : ""}
-            onChange={(e) => setMissionPrefs({ bai: { ...prefs.bai, [grade]: Number(e.target.value) || 0 } })}
+            onChange={(e) => setMissionPrefs({ bai: { ...prefs.bai, [pk]: Number(e.target.value) || 0 } })}
             className="min-h-11 w-full rounded-xl border-2 border-slate-200 bg-white px-3 text-base text-slate-700 focus:border-primary-400 focus:outline-none sm:text-sm"
           >
             <option value="">Tự chọn theo tiến độ ({auto.bai.label})</option>

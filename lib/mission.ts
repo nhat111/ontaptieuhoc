@@ -1,5 +1,5 @@
 // lib/mission.ts
-// Nhiệm vụ mỗi ngày (/nhiem-vu): 5 câu Toán lấy từ bài sách bé đang học, chuỗi ngày liên tục và
+// Nhiệm vụ mỗi ngày (/nhiem-vu): 5 câu Toán (và Tiếng Việt ở lớp có sách TV) lấy từ bài sách bé đang học, chuỗi ngày liên tục và
 // album sticker mở dần theo số sao.
 //
 // Không lưu thêm gì: một nhiệm vụ đã làm là một mục `nv-<lớp>-<ngày>` trong tiến độ trên máy
@@ -14,7 +14,17 @@ import type { LessonProgressMap } from "./lessonProgress";
 export const MISSION_SIZE = 5;
 export const MISSION_GRADES = [1, 2, 3, 4, 5] as const;
 
-/** Một bài Toán theo sách làm được trên máy (server gửi xuống cho trang /nhiem-vu). */
+/** Môn của nhiệm vụ = slug sách (lib/sgk). Toán là mặc định: khoá, link và seed của Toán giữ như cũ. */
+export type MissionSubject = "toan" | "tieng-viet";
+export const MISSION_SUBJECTS: { slug: MissionSubject; name: string }[] = [
+  { slug: "toan", name: "Toán" },
+  { slug: "tieng-viet", name: "Tiếng Việt" },
+];
+export const missionSubjectName = (slug: MissionSubject) => MISSION_SUBJECTS.find((s) => s.slug === slug)!.name;
+/** Đọc `?mon=` của link: lạ hay thiếu → Toán. */
+export const parseMissionSubject = (mon: string | null | undefined): MissionSubject => (mon === "tieng-viet" ? "tieng-viet" : "toan");
+
+/** Một bài theo sách làm được trên máy (server gửi xuống cho trang /nhiem-vu). */
 export interface MissionBai {
   so: number;
   label: string;
@@ -44,11 +54,13 @@ export function dayLabel(day: string): string {
 
 /* ─── Nhiệm vụ đã làm, chuỗi ngày ─── */
 
-export const missionKey = (grade: number, day: string) => `nv-${grade}-${day}`;
-export const missionHref = (grade: number, so: number, day: string) => `/nhiem-vu/lop-${grade}?bai=${so}&ngay=${day}`;
-const MISSION_RE = /^nv-[1-9]-(\d{4}-\d{2}-\d{2})$/;
+export const missionKey = (grade: number, day: string, subject: MissionSubject = "toan") =>
+  subject === "toan" ? `nv-${grade}-${day}` : `nv-tv-${grade}-${day}`;
+export const missionHref = (grade: number, so: number, day: string, subject: MissionSubject = "toan") =>
+  `/nhiem-vu/lop-${grade}?bai=${so}&ngay=${day}${subject === "toan" ? "" : `&mon=${subject}`}`;
+const MISSION_RE = /^nv-(?:tv-)?[1-9]-(\d{4}-\d{2}-\d{2})$/;
 
-/** Những ngày đã làm nhiệm vụ (lớp nào cũng tính). */
+/** Những ngày đã làm nhiệm vụ (lớp nào, môn nào cũng tính; một ngày làm hai môn vẫn là một ngày). */
 export function missionDays(progress: LessonProgressMap): Set<string> {
   const days = new Set<string>();
   for (const [k, rec] of Object.entries(progress)) {
